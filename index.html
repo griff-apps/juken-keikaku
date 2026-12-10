@@ -161,13 +161,14 @@ textarea{width:100%;min-height:120px;font:13px monospace}
 <aside id="side">
  <h3>生徒の力（入れると 挑戦・相応・安全 に分けます）</h3>
  <div class="row"><label>偏差値</label><input type="number" id="hen" step="0.5" min="30" max="80" placeholder="55.0"><label>共テ%</label><input type="number" id="kyo" step="1" min="20" max="100" placeholder="70"></div>
+ <h3>大学のくくり（早慶・GMARCH・旧帝大など）</h3><div class="chips" id="fGroup"></div>
  <h3>学びたい分野</h3><div class="chips" id="fFields"></div>
  <h3>大学の種類</h3><div class="chips" id="fKind"></div>
  <h3>受け方</h3><div class="chips" id="fMeth"></div>
  <h3>試験会場</h3><div class="chips" id="fVenue"></div>
  <h3>キャンパスの場所</h3><div class="chips" id="fArea"></div>
  <h3>レベル</h3><div class="chips" id="fLevel"></div>
- <h3>大学名・学部で探す</h3><input type="search" id="q" placeholder="例：明治、看護、経済" style="width:100%">
+ <h3>大学名・学部で探す</h3><input type="search" id="q" placeholder="例：マーチ、明治、看護、経済" style="width:100%">
  <h3>並べ方</h3>
  <select id="sort" style="width:100%"><option value="rec">おすすめ順</option><option value="date">試験日の早い順</option><option value="hen">偏差値の高い順</option><option value="near">高崎から近い順</option></select>
  <p style="margin-top:14px"><button class="btn sm" id="clear">条件を全部消す</button></p>
@@ -214,6 +215,25 @@ textarea{width:100%;min-height:120px;font:13px monospace}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
 {
+const GROUPS=[
+["旧帝大（宮廷）","東京大学 京都大学 東北大学 大阪大学 名古屋大学 北海道大学 九州大学","きゅうてい 宮廷 旧帝"],
+["一工・東京科学","一橋大学 東京科学大学","いっこう 東工 一工"],
+["筑横千・都立","筑波大学 横浜国立大学 千葉大学 東京都立大学","つくば よここく 筑横千"],
+["金岡千広・地方難関","金沢大学 岡山大学 千葉大学 広島大学 神戸大学 新潟大学 信州大学 静岡大学","きんおかせんこう 金岡千広 地方国立"],
+["群馬・北関東の国公立","群馬大学 高崎経済大学 前橋工科大学 群馬県立女子大学 群馬県立県民健康科学大学 宇都宮大学 茨城大学 埼玉大学 埼玉県立大学","地元国公立 地方国立"],
+["早慶上理","早稲田大学 慶應義塾大学 上智大学 東京理科大学","そうけい 早慶 早慶上智 上理"],
+["GMARCH","学習院大学 明治大学 青山学院大学 立教大学 中央大学 法政大学","マーチ まーち MARCH ジーマーチ G-MARCH"],
+["成成明学獨國武","成蹊大学 成城大学 明治学院大学 獨協大学 國學院大學 武蔵大学","せいせいめいがく 成成明学"],
+["日東駒専","日本大学 東洋大学 駒澤大学 専修大学","にっとうこません"],
+["大東亜帝国","大東文化大学 東海大学 亜細亜大学 帝京大学 国士舘大学","だいとうあていこく"],
+["関東上流江戸桜","関東学院大学 上武大学 流通経済大学 江戸川大学 桜美林大学","かんとうじょうりゅう"],
+["四工大（芝浦・都市・電機・工学院）","芝浦工業大学 東京都市大学 東京電機大学 工学院大学","しこうだい 理工 工業大"],
+["女子大（三女・共大昭実）","津田塾大学 東京女子大学 日本女子大学 共立女子大学 大妻女子大学 昭和女子大学 実践女子大学","じょしだい 三女 女子大"],
+["医学部（医学科）","","いがくぶ 医学科 医学部"],
+["関関同立","関西大学 関西学院大学 同志社大学 立命館大学","かんかんどうりつ"]];
+const GMAP=new Map(GROUPS.map(g=>[g[0],new Set(g[1].split(" ").filter(Boolean))]));
+function inGroup(r,g){if(g==="医学部（医学科）")return(r.field||[]).includes("医");const s=GMAP.get(g);return s&&s.has(r.univ)}
+function groupsOf(r){return GROUPS.filter(g=>inGroup(r,g[0])).map(g=>g[0]+" "+g[2])}
 const FIELDS=["文学・言語","外国語・国際","法・政治","経済・経営・商","社会・メディア","教育・保育","心理","福祉","理学","工学","情報","建築","農・生命・環境","医","歯","薬","看護","医療技術","栄養・家政","芸術・スポーツ","学際"];
 const KINDS=["国立","公立","私立"];
 const METHS=["一般","共テ利用","共テ併用","国公立前期","国公立中期","国公立後期"];
@@ -234,7 +254,7 @@ const yen=n=>n==null?"—":Number(n).toLocaleString("ja-JP")+"円";
 function km(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
 
 let DATA=[],shown=60,map,layer,selDay=null;
-const F={fields:new Set(),kind:new Set(),meth:new Set(),venue:new Set(),area:new Set(),level:new Set(),q:"",sort:"rec"};
+const F={group:new Set(),fields:new Set(),kind:new Set(),meth:new Set(),venue:new Set(),area:new Set(),level:new Set(),q:"",sort:"rec"};
 
 /* ---------- 保存（この端末だけ） ---------- */
 const KEY="jukenPlan.v1";
@@ -262,13 +282,14 @@ function dist(r){return r.lat==null?999:km(HOME.takasaki[0],HOME.takasaki[1],r.l
 
 /* ---------- 絞り込み ---------- */
 function pass(r,skip){
+ if(F.group.size&&![...F.group].some(g=>inGroup(r,g)))return false;
  if(F.fields.size&&!(r.field||[]).some(f=>F.fields.has(f)))return false;
  if(F.kind.size&&!F.kind.has(r.kind))return false;
  if(F.meth.size&&!F.meth.has(r.method_type))return false;
  if(F.venue.size&&![...F.venue].some(v=>venueOK(r,v)))return false;
  if(F.area.size&&!F.area.has(area(r)))return false;
  if(F.level.size&&!F.level.has(level(r)))return false;
- if(F.q){const t=(r.univ+r.faculty+(r.depts||[]).join("")+r.method+(r.field||[]).join("")+(r.campus||"")).toLowerCase();if(!F.q.toLowerCase().split(/\s+/).every(w=>t.includes(w)))return false}
+ if(F.q){const t=(r.univ+r.faculty+(r.depts||[]).join("")+r.method+(r.field||[]).join("")+(r.campus||"")+groupsOf(r).join(" ")).toLowerCase();if(!F.q.toLowerCase().split(/\s+/).every(w=>t.includes(w)))return false}
  return true}
 function recScore(r){const L=level(r);let s={m:30,s:22,c:18,n:10,x:0}[L];
  if(venueOK(r,"takasaki"))s+=12;else if(venueOK(r,"kita"))s+=5;
@@ -285,7 +306,7 @@ function filtered(){return DATA.filter(r=>pass(r))}
 /* ---------- 条件の部品 ---------- */
 function chips(el,list,set,cls){$(el).innerHTML=list.map(x=>{const [v,t]=Array.isArray(x)?x:[x,x];return`<button class="chip ${cls?v:""} ${set.has(v)?"on":""}" data-v="${esc(v)}">${esc(t)}</button>`}).join("");
  $(el).onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const v=b.dataset.v;set.has(v)?set.delete(v):set.add(v);b.classList.toggle("on");shown=60;renderAll()}}
-function buildFilters(){chips("fFields",FIELDS,F.fields);chips("fKind",KINDS,F.kind);chips("fMeth",METHS,F.meth);chips("fVenue",VENUES,F.venue);chips("fArea",AREAS,F.area);chips("fLevel",LEVELS,F.level,true)}
+function buildFilters(){chips("fGroup",GROUPS.map(g=>[g[0],g[0]]),F.group);chips("fFields",FIELDS,F.fields);chips("fKind",KINDS,F.kind);chips("fMeth",METHS,F.meth);chips("fVenue",VENUES,F.venue);chips("fArea",AREAS,F.area);chips("fLevel",LEVELS,F.level,true)}
 
 /* ---------- 一覧 ---------- */
 function methRow(r){const L=level(r);const ds=(r.exam_dates||[]).map(md).join("・")||(r.method_type==="共テ利用"?"個別試験なし（共テのみ）":"—");
@@ -400,7 +421,7 @@ $("hen").oninput=e=>{cur().hen=e.target.value===""?null:Number(e.target.value);s
 $("kyo").oninput=e=>{cur().kyo=e.target.value===""?null:Number(e.target.value);save();renderAll()};
 $("q").oninput=e=>{F.q=e.target.value.trim();shown=60;renderAll()};
 $("sort").onchange=e=>{F.sort=e.target.value;renderList()};
-$("clear").onclick=()=>{["fields","kind","meth","venue","area","level"].forEach(k=>F[k].clear());F.q="";$("q").value="";buildFilters();renderAll()};
+$("clear").onclick=()=>{["group","fields","kind","meth","venue","area","level"].forEach(k=>F[k].clear());F.q="";$("q").value="";buildFilters();renderAll()};
 $("filtToggle").onclick=()=>$("side").classList.toggle("open");
 
 /* ---------- 切り替え ---------- */
