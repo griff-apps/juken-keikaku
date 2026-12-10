@@ -91,6 +91,10 @@ section.view.on{display:block}
 .cal .mk{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cal .mk.pay{color:var(--c);font-weight:700}
 .cal .kt{background:#efe7fb}
+.pop{position:fixed;z-index:3000;background:#fff;color:var(--ink);border:1.5px solid var(--ink);border-radius:10px;box-shadow:0 8px 28px rgba(0,0,0,.28);padding:10px 14px 12px;width:min(360px,92vw);max-height:70vh;overflow:auto}
+.pop h4{margin:0 26px 4px 0;font-size:16px}.pop .x{position:absolute;right:6px;top:2px;border:0;background:none;font-size:24px;line-height:1;cursor:pointer;color:var(--sub);min-height:36px;min-width:36px}
+.pop .sec{font-size:12.5px;color:var(--sub);margin-top:8px;font-weight:700}.pop .it{padding:4px 0;border-top:1px dashed var(--line);font-size:14px}.pop .it b{font-size:14.5px}
+.cal .evs{cursor:pointer}.cal .evs:hover .ev,.cal .evs:hover .mk{text-decoration:underline}
 .calwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
 .daylist{border:1px solid var(--line);border-radius:12px;padding:10px 12px;position:sticky;top:70px;max-height:calc(100vh - 90px);overflow:auto}
 .daylist h4{margin:0 0 6px}
@@ -193,7 +197,7 @@ textarea{width:100%;min-height:120px;font:13px monospace}
   <div id="map"></div>
  </section>
  <section class="view" id="v-nittei">
-  <div class="bar"><span class="muted">濃い帯＝計画に入れた試験。右上の数字＝その日に受けられる今の条件の候補の数。日を押すと右に候補。<b>共</b>＝共通テスト。</span></div>
+  <div class="bar"><span class="muted">濃い帯＝計画に入れた試験。右上の数字＝その日に受けられる今の条件の候補の数。日の空いた所を押すと右に候補。帯（試験・〆・発表）を押すと、その日の予定がくわしく出ます。<b>共</b>＝共通テスト。</span></div>
   <div class="calwrap">
    <div id="cal"></div>
    <div class="daylist" id="daylist"><p class="muted">日を押すと、その日に受けられる大学が出ます。</p></div>
@@ -269,7 +273,8 @@ let ST={cur:null,stu:{}};
 try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&s.stu)ST=s}catch(e){}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(ST))}catch(e){}}
 function cur(){if(!ST.cur||!ST.stu[ST.cur]){const id="s"+Date.now();ST.stu[id]={name:"（名前なし）",hen:null,kyo:null,items:[]};ST.cur=id;save()}return ST.stu[ST.cur]}
-function bestVenue(r){const v=(r&&r.venues)||[];return v.find(x=>NEARV.some(k=>x.includes(k)))||v.find(x=>KITAV.some(k=>x.includes(k)))||v[0]||""}
+const NEAR2=["大宮","さいたま","浦和","熊谷","本庄","宇都宮","小山","佐野","足利","川越"];
+function bestVenue(r){const v=(r&&r.venues)||[];return v.find(x=>NEARV.some(k=>x.includes(k)))||v.find(x=>NEAR2.some(k=>x.includes(k)))||v.find(x=>/本学|東京/.test(x))||v[0]||""}
 function inPlan(id){return cur().items.some(i=>i.id===id)}
 function togglePlan(id){const s=cur();const k=s.items.findIndex(i=>i.id===id);if(k>=0)s.items.splice(k,1);else{const r=DATA.find(x=>x.id===id);s.items.push({id,date:(r&&r.exam_dates&&r.exam_dates[0])||null,venue:bestVenue(r)})}save();renderAll()}
 
@@ -423,11 +428,30 @@ function calHTML(withCand){const rows=withCand?filtered():[];const cand={};for(c
  for(let d=new Date(s);d<=CAL_END||d.getDay()!==0;d.setDate(d.getDate()+1)){const k=iso(d);const off=d<CAL_START||d>CAL_END;
   const e=ev[k]||[];const kt=KYOTE.includes(k);
   h+=`<div class="d ${off?"off":""} ${d.getDay()===0?"sun":d.getDay()===6?"sat":""} ${selDay===k?"sel":""} ${kt?"kt":""}" data-d="${k}"><span class="n">${d.getDate()===1||k===iso(CAL_START)?(d.getMonth()+1)+"/":""}${d.getDate()}</span>${withCand&&cand[k]?`<span class="cand">${cand[k]}</span>`:""}
-  ${kt?`<div class="ev" style="background:#d9c8f5"><b>共</b> 共通テスト</div>`:""}
+  <div class="evs">${kt?`<div class="ev" style="background:#d9c8f5"><b>共</b> 共通テスト</div>`:""}
   ${e.map(r=>`<div class="ev ${level(r)} ${e.length>1?"dup":""}" title="${esc(r.univ+" "+r.faculty+" "+r.method)}">${esc(r.univ.replace("大学",""))} ${esc(r.faculty.replace("学部",""))}</div>`).join("")}
-  ${(mk[k]||[]).slice(0,3).map(([t,r])=>`<div class="mk ${t==="手続〆"?"pay":""}">${t} ${esc(r.univ.replace("大学",""))}</div>`).join("")}</div>`}
+  ${(mk[k]||[]).slice(0,3).map(([t,r])=>`<div class="mk ${t==="手続〆"?"pay":""}">${t} ${esc(r.univ.replace("大学",""))}</div>`).join("")}${(mk[k]||[]).length>3?`<div class="mk">ほか${(mk[k]||[]).length-3}件</div>`:""}</div></div>`}
  return h+"</div>"}
-function renderCal(){$("cal").innerHTML=calHTML(true);$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;selDay=c.dataset.d;renderCal();renderDay()}}
+/* その日の予定を四角で出す */
+function dayPlan(k){const pr=planRows();const ex=pr.filter(x=>x.i.date===k),ap=pr.filter(x=>x.r.apply_end===k),rs=pr.filter(x=>x.r.result_date===k),py=pr.filter(x=>x.r.pay_deadline===k);
+ const it=(x,extra)=>`<div class="it"><b>${esc(x.r.univ)}</b> ${esc(x.r.faculty)}<br><span class="muted">${esc(x.r.method)}</span>${extra||""}</div>`;
+ let h=`<h4>${md(k)} の予定</h4>`;if(KYOTE.includes(k))h+=`<div class="it"><b>共通テスト</b></div>`;
+ if(ex.length)h+=`<div class="sec">試験（${ex.length}）${ex.length>1?' <span style="color:var(--c)">同じ日に重なっています</span>':""}</div>`+ex.map(x=>it(x,`<br>会場：${esc(x.i.venue||"")}　<span class="lv ${level(x.r)}">${LVNAME[level(x.r)]}</span>`)).join("");
+ if(ap.length)h+=`<div class="sec">出願の締切（${ap.length}）</div>`+ap.map(x=>it(x)).join("");
+ if(rs.length)h+=`<div class="sec">合格発表（${rs.length}）</div>`+rs.map(x=>it(x)).join("");
+ if(py.length)h+=`<div class="sec" style="color:var(--c)">入学手続の締切（${py.length}）</div>`+py.map(x=>it(x)).join("");
+ if(!ex.length&&!ap.length&&!rs.length&&!py.length&&!KYOTE.includes(k))h+=`<p class="muted">この日、計画に入れた予定はありません。</p>`;
+ return h}
+let popEl=null;
+function closePop(){if(popEl){popEl.remove();popEl=null}}
+function showPop(cell){closePop();const k=cell.dataset.d;popEl=document.createElement("div");popEl.className="pop";popEl.innerHTML=`<button class="x" aria-label="閉じる">×</button>`+dayPlan(k);document.body.appendChild(popEl);
+ popEl.querySelector(".x").onclick=closePop;const r=cell.getBoundingClientRect(),w=popEl.offsetWidth,hh=popEl.offsetHeight;
+ let x=r.right+8;if(x+w>innerWidth-8)x=r.left-w-8;if(x<8)x=Math.max(8,(innerWidth-w)/2);let y=Math.min(Math.max(8,r.top),innerHeight-hh-8);
+ if(innerWidth<600){x=(innerWidth-w)/2;y=Math.max(8,innerHeight-hh-12)}popEl.style.left=x+"px";popEl.style.top=y+"px"}
+document.addEventListener("click",e=>{if(popEl&&!popEl.contains(e.target)&&!e.target.closest(".evs")&&!e.target.closest("#planCal .d"))closePop()});
+document.addEventListener("keydown",e=>{if(e.key==="Escape")closePop()});
+addEventListener("scroll",e=>{if(popEl&&!popEl.contains(e.target))closePop()},true);
+function renderCal(){$("cal").innerHTML=calHTML(true);$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;if(e.target.closest(".evs")&&e.target.closest(".evs").children.length){e.stopPropagation();showPop(c);return}selDay=c.dataset.d;renderCal();renderDay()}}
 function renderDay(){if(!selDay)return;const rows=filtered().filter(r=>(r.exam_dates||[]).includes(selDay)).sort((a,b)=>recScore(b)-recScore(a));
  $("daylist").innerHTML=`<h4>${md(selDay)} に受けられる（${rows.length}）</h4>`+(rows.map(r=>`<div class="dl-item"><div><b>${esc(r.univ)}</b> ${esc(r.faculty)}<br><span class="lv ${level(r)}">${LVNAME[level(r)]}</span> <span class="muted">${esc(r.method)}</span>${venueOK(r,"takasaki")?' <span class="tag loc">高崎・前橋</span>':""}</div><button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓":"＋"}</button></div>`).join("")||`<p class="muted">今の条件では、この日の試験はありません。</p>`)}
 
@@ -453,7 +477,7 @@ function renderPlan(){const s=cur();$("stuName").value=s.name==="（名前なし
  <td>${(r.venues||[]).length>1?`<select data-venue="${esc(r.id)}">${r.venues.map(v=>`<option ${v===i.venue?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(i.venue||"")}</td>
  <td>${esc(md(r.apply_end))}</td><td>${esc(md(r.result_date))}</td><td>${esc(md(r.pay_deadline))}</td><td class="num">${esc(yen(r.fee))}${r.fee_note?`<div class="muted">${esc(r.fee_note)}</div>`:""}</td>
  <td class="noprint"><button class="btn sm" data-del="${esc(r.id)}">外す</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">まだ何も入っていません。「条件で探す」「地図」「日程」で「＋計画」を押すと、ここに並びます。</div>`;
- $("planCal").innerHTML=calHTML(false);
+ $("planCal").innerHTML=calHTML(false);$("planCal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(c){e.stopPropagation();showPop(c)}};
  $("pTitle").textContent=(s.name&&s.name!=="（名前なし）"?s.name+"さん ":"")+"受験計画（2027年度入試）";
  $("pSub").textContent="作成 "+new Date().toLocaleDateString("ja-JP")+(s.hen!=null?"　偏差値 "+s.hen:"")+(s.kyo!=null?"　共通テスト "+s.kyo+"%":"")}
 $("planTable").addEventListener("change",e=>{const s=cur();const t=e.target;const id=t.dataset.date||t.dataset.venue;const it=s.items.find(i=>i.id===id);if(!it)return;if(t.dataset.date)it.date=t.value;else it.venue=t.value;save();renderAll()});
