@@ -189,7 +189,7 @@ textarea{width:100%;min-height:120px;font:13px monospace}
   <div class="bar"><button class="btn" id="more" hidden>もっと見る</button></div>
  </section>
  <section class="view" id="v-chizu">
-  <div class="bar"><div class="chips" id="mapMode"><button class="chip on" data-m="all">条件に合う大学</button><button class="chip" data-m="plan">計画に入れた大学だけ</button><button class="chip ponly" data-m="shib">志望校の大学だけ</button></div><span class="muted" id="mapNote">丸を押すと方式と試験日。色は一番受けやすいレベル。</span></div>
+  <div class="bar"><div class="chips" id="mapPlace"><button class="chip on" data-p="campus">キャンパスの位置</button><button class="chip" data-p="venue">試験会場の位置</button></div><div class="chips" id="mapMode"><button class="chip on" data-m="all">条件に合う大学</button><button class="chip" data-m="plan">計画に入れた大学だけ</button><button class="chip ponly" data-m="shib">志望校の大学だけ</button></div><span class="muted" id="mapNote">丸を押すと方式と試験日。色は一番受けやすいレベル。</span></div>
   <div id="map"></div>
  </section>
  <section class="view" id="v-nittei">
@@ -352,7 +352,7 @@ function placeLabels(){if(!map)return;if(!lblLayer)lblLayer=L.layerGroup().addTo
  const cnt={};for(const it of LBL)cnt[it.univ]=(cnt[it.univ]||0)+1;
  const done=new Set();const allL=mapMode!=="all";
  for(const it of LBL){if(z<11&&!allL&&done.has(it.univ))continue;const p=map.latLngToContainerPoint(it.ll);if(p.x<-50||p.y<-50||p.x>sz0.x+50||p.y>sz0.y+50)continue;
-  let t=it.univ.replace(/[（(].*$/,"").replace(/大学$/,"大");if((z>=11||mapMode!=="all")&&cnt[it.univ]>1&&it.campus)t+=" "+it.campus.replace(/キャンパス$/,"");if(it.ex)t+=" "+it.ex;
+  let t=it.txt||it.univ.replace(/[（(].*$/,"").replace(/大学$/,"大");if(!it.txt&&(z>=11||mapMode!=="all")&&cnt[it.univ]>1&&it.campus)t+=" "+it.campus.replace(/キャンパス$/,"");if(it.ex)t+=" "+it.ex;
   mctx.font="700 "+(it.t1?13:12)+"px 'Noto Sans JP',sans-serif";const w=Math.ceil(mctx.measureText(t).width)+16,h=20,r=it.sz/2;
   const tries=[["",p.x-w/2,p.y-r-8-h],["below",p.x-w/2,p.y+r+8],["side",p.x+r+4,p.y-h/2],["side",p.x-r-4-w,p.y-h/2]];
   for(const [cls,x,y] of tries){const b={x,y,w,h};if(hit(b))continue;boxes.push(b);done.add(it.univ);
@@ -369,11 +369,35 @@ function initMap(){if(map||!window.L)return;
  [50,100].forEach(r=>L.circle([HOME.takasaki[0],HOME.takasaki[1]],{radius:r*1000,color:"#0b5cad",weight:1,dashArray:"4 6",fill:false,interactive:false}).addTo(map));
  const lg=L.control({position:"bottomleft"});lg.onAdd=()=>{const d=L.DomUtil.create("div","legend");d.innerHTML=`<i style="background:${LVCOL.s}"></i>安全 <i style="background:${LVCOL.m}"></i>相応 <i style="background:${LVCOL.c}"></i>挑戦 <i style="background:${LVCOL.x}"></i>厳しい <i style="background:${LVCOL.n}"></i>成績未入力<br>★＝高崎・前橋で受験できる　点線＝高崎から50km・100km`;return d};lg.addTo(map);
  layer=L.layerGroup().addTo(map);map.on("zoomend moveend resize",placeLabels)}
+const GEO={"札幌":[43.0687,141.3508],"オホーツク":[44.02,144.27],"仙台":[38.2601,140.8822],"盛岡":[39.7016,141.1365],"青森":[40.8286,140.7341],"秋田":[39.7172,140.1297],"山形":[38.2485,140.3274],"米沢":[37.9145,140.1167],"酒田":[38.9147,139.838],"鶴岡":[38.727,139.8263],"郡山":[37.3976,140.388],"福島":[37.7544,140.4594],"いわき":[37.0478,140.8865],"水戸":[36.3708,140.4763],"つくば":[36.0827,140.1114],"取手":[35.895,140.0631],"宇都宮":[36.559,139.8986],"小山":[36.3134,139.8065],"佐野":[36.3149,139.5781],"大田原":[36.871,140.017],"足利":[36.333,139.45],"前橋":[36.3833,139.0733],"高崎":[36.3227,139.0127],"太田":[36.2913,139.3756],"桐生":[36.413,139.333],"伊勢崎":[36.3233,139.1966],"大宮":[35.9064,139.6238],"南浦和":[35.8475,139.6693],"浦和":[35.859,139.657],"さいたま":[35.8617,139.6455],"熊谷":[36.1394,139.3901],"川越":[35.9077,139.4826],"越谷":[35.8913,139.7905],"久喜":[36.0627,139.6672],"所沢":[35.787,139.473],"本庄":[36.2376,139.1903],"幕張":[35.6487,140.0347],"津田沼":[35.6914,140.0204],"新習志野":[35.6603,140.0232],"船橋":[35.7019,139.985],"柏":[35.862,139.971],"成田":[35.7765,140.3184],"千葉":[35.613,140.1131],"池袋":[35.7295,139.7109],"新宿":[35.6896,139.7006],"品川":[35.6285,139.7387],"五反田":[35.6264,139.7236],"渋谷":[35.658,139.7016],"秋葉原":[35.6984,139.7731],"神田":[35.6918,139.7709],"文京":[35.7081,139.7524],"世田谷":[35.6464,139.6532],"八王子":[35.6558,139.3389],"立川":[35.698,139.4136],"町田":[35.5422,139.4458],"多摩":[35.6369,139.4467],"吉祥寺":[35.7031,139.5797],"板橋":[35.7512,139.709],"葛飾":[35.7434,139.8472],"自由が丘":[35.6077,139.6686],"東が丘":[35.6255,139.6766],"神楽坂":[35.7034,139.7346],"代々木":[35.683,139.702],"赤坂":[35.6727,139.7363],"六本木":[35.6628,139.7314],"巣鴨":[35.7334,139.7393],"日本橋":[35.682,139.774],"高田馬場":[35.7126,139.7038],"東京":[35.6812,139.7671],"武蔵小杉":[35.5763,139.6596],"相模大野":[35.5326,139.438],"伊勢原":[35.3963,139.3141],"藤沢":[35.3388,139.49],"湘南":[35.339,139.487],"平塚":[35.328,139.35],"小田原":[35.2561,139.1551],"横浜":[35.4658,139.6223],"長岡":[37.447,138.8513],"上越":[37.1478,138.236],"新潟":[37.9122,139.0618],"松本":[36.2309,137.9643],"上田":[36.3965,138.2491],"諏訪":[36.039,138.1135],"南箕輪":[35.86,137.95],"伊那":[35.8274,137.9539],"東御":[36.3593,138.3302],"長野":[36.643,138.1888],"甲府":[35.667,138.5694],"都留":[35.552,138.905],"浜松":[34.7038,137.735],"沼津":[35.102,138.859],"三島":[35.1268,138.911],"静岡":[34.9719,138.389],"富山":[36.7013,137.213],"金沢":[36.578,136.648],"福井":[36.062,136.223],"名古屋":[35.1709,136.8815],"津":[34.7184,136.5056],"京都":[35.0116,135.7681],"大阪":[34.7025,135.4959],"神戸":[34.6901,135.1955],"和歌山":[34.2305,135.1708],"岡山":[34.6655,133.918],"広島":[34.3976,132.4754],"山口":[34.1785,131.4737],"米子":[35.4281,133.3311],"高松":[34.3509,134.0467],"松山":[33.8392,132.7657],"北九州":[33.8834,130.8752],"博多":[33.5902,130.4207],"福岡":[33.5902,130.4207],"大牟田":[33.03,130.446],"大川":[33.2066,130.3836],"佐賀":[33.2635,130.3008],"長崎":[32.7503,129.8779],"熊本":[32.7898,130.7417],"大分":[33.2382,131.6126],"宮崎":[31.9077,131.4202],"鹿児島":[31.5966,130.5571],"那覇":[26.2124,127.6809],"沖縄":[26.3344,127.8056]};
+const GEOK=Object.keys(GEO);
+/* 会場の文字 → [名前, 緯度経度]。本学・キャンパスはその学部のキャンパス、都市名は都市の中心あたり */
+function venueLL(r,v){v=String(v||"");if(/オンライン|共通テスト会場|出願した都道府県|未確認/.test(v))return null;
+ if(/本学/.test(v)||(/キャンパス/.test(v)&&!GEOK.some(k=>v.startsWith(k))))return r.lat==null?null:[r.univ.replace(/大学$/,"大")+"（本学）",[r.lat,r.lng],true];
+ let best=null,pos=1e9;for(const k of GEOK){const i=v.indexOf(k);if(i>=0&&(i<pos||(i===pos&&k.length>best.length))){best=k;pos=i}}
+ return best?[best,GEO[best],false]:null}
 let mapMode="all",fitNext=false;
+let placeMode="campus";
+document.getElementById("mapPlace").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;placeMode=b.dataset.p;document.querySelectorAll("#mapPlace .chip").forEach(x=>x.classList.toggle("on",x===b));fitNext=true;renderMap()};
+function renderVenueMap(MR){const pts=new Map();const plan=mapMode==="plan";
+ for(const r of MR){if(!(r.exam_dates||[]).length)continue;const vs=plan?[(cur().items.find(i=>i.id===r.id)||{}).venue||bestVenue(r)]:(r.venues||[]);
+  for(const v of vs){const g=venueLL(r,v);if(!g)continue;const key=g[2]?"c|"+g[1].join(","):g[0];
+   if(!pts.has(key))pts.set(key,{name:g[0],ll:g[1],own:g[2],rows:[]});pts.get(key).rows.push(r)}}
+ for(const p of pts.values()){const us=new Map();for(const r of p.rows){if(!us.has(r.univ))us.set(r.univ,[]);us.get(r.univ).push(r)}
+  const n=us.size,sz=p.own?18:Math.min(40,20+Math.sqrt(n)*3),near=NEARV.some(k=>p.name.includes(k));
+  const ic=L.divIcon({className:"",html:`<div class="pin" style="width:${sz}px;height:${sz}px;background:${p.own?"#5b6573":near?"#c62828":"#0b5cad"};border-radius:${p.own?"50%":"6px"}">${n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
+  const html=`<h4>${esc(p.name)}${p.own?"":" 会場"}</h4><div class="muted">${p.own?"大学の中で受ける試験":"ここで受けられる試験："+n+"大学・"+p.rows.length+"通り（場所は都市の中心あたり）"}</div>`+[...us.entries()].sort((a,b)=>fame(b[1])-fame(a[1])).slice(0,60).map(([u,rs])=>`<div style="margin-top:6px"><b>${esc(u)}</b>${rs.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`).join("")+(n>60?`<p class="muted">ほか${n-60}大学</p>`:"");
+  const mk=L.marker(p.ll,{icon:ic,title:p.name}).bindPopup(html,{maxWidth:380}).addTo(layer);
+  let t=p.own?p.name.replace(/（本学）$/,""):p.name+" "+n+"校";let ex="";
+  if(plan){t=p.own?p.name.replace(/（本学）$/,""):p.name;ex=[...us.entries()].map(([u,rs])=>(p.own?"":u.replace(/大学$/,"大")+" ")+[...new Set(rs.map(r=>(cur().items.find(i=>i.id===r.id)||{}).date).filter(Boolean))].sort().map(md).join("・")).join("／")}
+  LBL.push({ll:p.ll,univ:t,txt:t,campus:"",sz,m:mk,f:(near?100000:0)+n*10+(p.own?0:5),t1:!p.own&&n>=20,ex})}
+ LBL.sort((a,b)=>b.f-a.f);
+ if(fitNext&&mapMode!=="all"&&LBL.length){map.fitBounds(L.latLngBounds(LBL.map(x=>x.ll)).pad(0.2),{maxZoom:12})}else if(fitNext){map.setView([36.05,139.4],8)}fitNext=false;placeLabels()}
 document.getElementById("mapMode").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;mapMode=b.dataset.m;document.querySelectorAll("#mapMode .chip").forEach(x=>x.classList.toggle("on",x===b));fitNext=true;renderMap()};
 function mapRows(){if(mapMode==="plan")return DATA.filter(r=>inPlan(r.id));if(mapMode==="shib"&&typeof isShibUniv==="function")return DATA.filter(isShibUniv);return filtered()}
 function renderMap(){if(!map)return;layer.clearLayers();LBL=[];
  const m=new Map();const MR=mapRows();$("mapNote").textContent=mapMode==="plan"?(MR.length?"この生徒の計画に入れた大学だけを出しています。吹き出しに試験日。":"計画にまだ何も入っていません。"):mapMode==="shib"?"この生徒の志望校の大学だけを出しています。":"今の条件に合う大学を地図に出しています。丸を押すと方式と試験日。色は一番受けやすいレベル。";
+ if(placeMode==="venue"){$("mapNote").textContent+="　試験会場で表示中：赤い四角＝高崎・前橋など群馬の会場、青い四角＝ほかの都市の会場（都市の中心あたり）、灰色の丸＝大学の中で受ける試験。数字は受けられる大学の数。";return renderVenueMap(MR)}
  for(const r of MR){if(r.lat==null)continue;const k=r.univ+"|"+r.campus;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
  const order={s:0,m:1,c:2,n:3,x:4};
  for(const g of m.values()){const r=g[0];const L0=g.map(level).sort((a,b)=>order[a]-order[b])[0];const star=g.some(x=>venueOK(x,"takasaki"));const n=new Set(g.map(x=>x.faculty)).size;const sz=Math.min(34,18+n*2);
