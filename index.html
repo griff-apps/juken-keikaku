@@ -113,6 +113,7 @@ textarea{width:100%;min-height:120px;font:13px monospace}
 .filtbtn{display:none}
 #loading{padding:30px;color:var(--sub)}
 .print-only{display:none}
+.ponly{display:none!important}
 @media(max-width:900px){
  main{grid-template-columns:minmax(0,1fr)}
  aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:none}
@@ -188,7 +189,7 @@ textarea{width:100%;min-height:120px;font:13px monospace}
   <div class="bar"><button class="btn" id="more" hidden>もっと見る</button></div>
  </section>
  <section class="view" id="v-chizu">
-  <div class="bar"><span class="muted">今の条件に合う大学を地図に出しています。丸を押すと方式と試験日。色は一番受けやすいレベル。</span></div>
+  <div class="bar"><div class="chips" id="mapMode"><button class="chip on" data-m="all">条件に合う大学</button><button class="chip" data-m="plan">計画に入れた大学だけ</button><button class="chip ponly" data-m="shib">志望校の大学だけ</button></div><span class="muted" id="mapNote">丸を押すと方式と試験日。色は一番受けやすいレベル。</span></div>
   <div id="map"></div>
  </section>
  <section class="view" id="v-nittei">
@@ -349,9 +350,9 @@ function placeLabels(){if(!map)return;if(!lblLayer)lblLayer=L.layerGroup().addTo
  const z=map.getZoom(),sz0=map.getSize(),boxes=[];
  const hit=b=>b.x<0||b.y<0||b.x+b.w>sz0.x||b.y+b.h>sz0.y||boxes.some(o=>b.x<o.x+o.w+3&&o.x<b.x+b.w+3&&b.y<o.y+o.h+3&&o.y<b.y+b.h+3);
  const cnt={};for(const it of LBL)cnt[it.univ]=(cnt[it.univ]||0)+1;
- const done=new Set();
- for(const it of LBL){if(z<11&&done.has(it.univ))continue;const p=map.latLngToContainerPoint(it.ll);if(p.x<-50||p.y<-50||p.x>sz0.x+50||p.y>sz0.y+50)continue;
-  let t=it.univ.replace(/[（(].*$/,"").replace(/大学$/,"大");if(z>=11&&cnt[it.univ]>1&&it.campus)t+=" "+it.campus.replace(/キャンパス$/,"");
+ const done=new Set();const allL=mapMode!=="all";
+ for(const it of LBL){if(z<11&&!allL&&done.has(it.univ))continue;const p=map.latLngToContainerPoint(it.ll);if(p.x<-50||p.y<-50||p.x>sz0.x+50||p.y>sz0.y+50)continue;
+  let t=it.univ.replace(/[（(].*$/,"").replace(/大学$/,"大");if((z>=11||mapMode!=="all")&&cnt[it.univ]>1&&it.campus)t+=" "+it.campus.replace(/キャンパス$/,"");if(it.ex)t+=" "+it.ex;
   mctx.font="700 "+(it.t1?13:12)+"px 'Noto Sans JP',sans-serif";const w=Math.ceil(mctx.measureText(t).width)+16,h=20,r=it.sz/2;
   const tries=[["",p.x-w/2,p.y-r-8-h],["below",p.x-w/2,p.y+r+8],["side",p.x+r+4,p.y-h/2],["side",p.x-r-4-w,p.y-h/2]];
   for(const [cls,x,y] of tries){const b={x,y,w,h};if(hit(b))continue;boxes.push(b);done.add(it.univ);
@@ -368,8 +369,12 @@ function initMap(){if(map||!window.L)return;
  [50,100].forEach(r=>L.circle([HOME.takasaki[0],HOME.takasaki[1]],{radius:r*1000,color:"#0b5cad",weight:1,dashArray:"4 6",fill:false,interactive:false}).addTo(map));
  const lg=L.control({position:"bottomleft"});lg.onAdd=()=>{const d=L.DomUtil.create("div","legend");d.innerHTML=`<i style="background:${LVCOL.s}"></i>安全 <i style="background:${LVCOL.m}"></i>相応 <i style="background:${LVCOL.c}"></i>挑戦 <i style="background:${LVCOL.x}"></i>厳しい <i style="background:${LVCOL.n}"></i>成績未入力<br>★＝高崎・前橋で受験できる　点線＝高崎から50km・100km`;return d};lg.addTo(map);
  layer=L.layerGroup().addTo(map);map.on("zoomend moveend resize",placeLabels)}
+let mapMode="all",fitNext=false;
+document.getElementById("mapMode").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;mapMode=b.dataset.m;document.querySelectorAll("#mapMode .chip").forEach(x=>x.classList.toggle("on",x===b));fitNext=true;renderMap()};
+function mapRows(){if(mapMode==="plan")return DATA.filter(r=>inPlan(r.id));if(mapMode==="shib"&&typeof isShibUniv==="function")return DATA.filter(isShibUniv);return filtered()}
 function renderMap(){if(!map)return;layer.clearLayers();LBL=[];
- const m=new Map();for(const r of filtered()){if(r.lat==null)continue;const k=r.univ+"|"+r.campus;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
+ const m=new Map();const MR=mapRows();$("mapNote").textContent=mapMode==="plan"?(MR.length?"この生徒の計画に入れた大学だけを出しています。吹き出しに試験日。":"計画にまだ何も入っていません。"):mapMode==="shib"?"この生徒の志望校の大学だけを出しています。":"今の条件に合う大学を地図に出しています。丸を押すと方式と試験日。色は一番受けやすいレベル。";
+ for(const r of MR){if(r.lat==null)continue;const k=r.univ+"|"+r.campus;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
  const order={s:0,m:1,c:2,n:3,x:4};
  for(const g of m.values()){const r=g[0];const L0=g.map(level).sort((a,b)=>order[a]-order[b])[0];const star=g.some(x=>venueOK(x,"takasaki"));const n=new Set(g.map(x=>x.faculty)).size;const sz=Math.min(34,18+n*2);
   const planned=g.some(x=>inPlan(x.id));
@@ -377,7 +382,9 @@ function renderMap(){if(!map)return;layer.clearLayers();LBL=[];
   const fac=groupBy(g);
   const html=`<h4>${esc(r.univ)}</h4><div class="muted">${esc(r.campus||"")}・高崎から約${Math.round(dist(r))}km</div>`+fac.map(f=>`<div style="margin-top:6px"><b>${esc(f[0].faculty)}</b>${f.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`).join("");
   const mk=L.marker([r.lat,r.lng],{icon:ic,title:r.univ}).bindPopup(html,{maxWidth:360}).addTo(layer);
-  const fm=fame(g);LBL.push({ll:[r.lat,r.lng],univ:r.univ,campus:r.campus||"",sz,m:mk,f:fm,t1:fm>=170})}
+  const fm=fame(g);const dts=mapMode==="plan"?[...new Set(cur().items.filter(i=>g.some(x=>x.id===i.id)).map(i=>i.date).filter(Boolean))].sort().map(md).join("・"):"";
+  LBL.push({ll:[r.lat,r.lng],univ:r.univ,campus:r.campus||"",sz,m:mk,f:fm,t1:fm>=170,ex:dts})}
+ if(fitNext&&mapMode!=="all"&&LBL.length){map.fitBounds(L.latLngBounds(LBL.map(x=>x.ll)).pad(0.25),{maxZoom:12})}fitNext=false;
  LBL.sort((a,b)=>b.f-a.f);placeLabels()}
 
 /* ---------- カレンダー ---------- */
