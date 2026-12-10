@@ -125,6 +125,9 @@ textarea{width:100%;min-height:120px;font:13px monospace}
  .filtbtn{display:inline-block}
  .calwrap{grid-template-columns:minmax(0,1fr)}
  .daylist{position:static;max-height:none}
+ #cal{position:relative;max-height:46vh;overflow-y:auto;border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
+ #cal .cal{border-top:0}
+ #cal .cal .h{position:sticky;top:0;z-index:2}
  .cal .d{min-height:74px;padding:2px 3px}
  .cal .ev{font-size:10.5px}
  #map{height:70vh}
@@ -197,7 +200,7 @@ textarea{width:100%;min-height:120px;font:13px monospace}
   <div id="map"></div>
  </section>
  <section class="view" id="v-nittei">
-  <div class="bar"><span class="muted">濃い帯＝計画に入れた試験。右上の数字＝その日に受けられる今の条件の候補の数。日の空いた所を押すと右に候補。帯（試験・〆・発表）を押すと、その日の予定がくわしく出ます。<b>共</b>＝共通テスト。</span></div>
+  <div class="bar"><span class="muted">濃い帯＝計画に入れた試験。右上の数字＝その日に受けられる今の条件の候補の数。日の空いた所を押すと右（スマホは下）に候補。帯（試験・〆・発表）を押すと、その日の予定がくわしく出ます。<b>共</b>＝共通テスト。</span></div>
   <div class="calwrap">
    <div id="cal"></div>
    <div class="daylist" id="daylist"><p class="muted">日を押すと、その日に受けられる大学が出ます。</p></div>
@@ -451,7 +454,7 @@ function showPop(cell){closePop();const k=cell.dataset.d;popEl=document.createEl
 document.addEventListener("click",e=>{if(popEl&&!popEl.contains(e.target)&&!e.target.closest(".evs")&&!e.target.closest("#planCal .d"))closePop()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closePop()});
 addEventListener("scroll",e=>{if(popEl&&!popEl.contains(e.target))closePop()},true);
-function renderCal(){$("cal").innerHTML=calHTML(true);$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;if(e.target.closest(".evs")&&e.target.closest(".evs").children.length){e.stopPropagation();showPop(c);return}selDay=c.dataset.d;renderCal();renderDay()}}
+function renderCal(){const st=$("cal").scrollTop;$("cal").innerHTML=calHTML(true);$("cal").scrollTop=st;if(!renderCal.done&&$("cal").scrollHeight>$("cal").clientHeight+10){const f=$("cal").querySelector('[data-d="2027-01-31"]');if(f)$("cal").scrollTop=f.offsetTop-30;renderCal.done=1}$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;if(e.target.closest(".evs")&&e.target.closest(".evs").children.length){e.stopPropagation();showPop(c);return}selDay=c.dataset.d;renderCal();renderDay();if(innerWidth<=900)$("daylist").scrollIntoView({behavior:"smooth",block:"nearest"})}}
 function renderDay(){if(!selDay)return;const rows=filtered().filter(r=>(r.exam_dates||[]).includes(selDay)).sort((a,b)=>recScore(b)-recScore(a));
  $("daylist").innerHTML=`<h4>${md(selDay)} に受けられる（${rows.length}）</h4>`+(rows.map(r=>`<div class="dl-item"><div><b>${esc(r.univ)}</b> ${esc(r.faculty)}<br><span class="lv ${level(r)}">${LVNAME[level(r)]}</span> <span class="muted">${esc(r.method)}</span>${venueOK(r,"takasaki")?' <span class="tag loc">高崎・前橋</span>':""}</div><button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓":"＋"}</button></div>`).join("")||`<p class="muted">今の条件では、この日の試験はありません。</p>`)}
 
