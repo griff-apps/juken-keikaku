@@ -69,6 +69,12 @@ section.view.on{display:block}
 .leaflet-popup-content{font:14px/1.5 "Noto Sans JP",sans-serif;min-width:250px;max-height:340px;overflow:auto}
 .leaflet-popup-content h4{margin:0 0 4px;font-size:15px}
 .pin{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:grid;place-items:center;color:#fff;font-weight:900;font-size:11px}
+.lbl{background:none;border:0}
+.lbl span{display:inline-block;background:#fff;color:#1b2430;border:1.5px solid #1b2430;border-radius:6px;padding:0 6px;font:700 12px/18px "Noto Sans JP",sans-serif;white-space:nowrap;box-shadow:0 1px 3px rgba(0,0,0,.3);cursor:pointer;position:relative}
+.lbl.t1 span{font-size:13px;border-width:2px}
+.lbl span::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-5px;border:5px solid transparent;border-top-color:#1b2430;border-bottom:0}
+.lbl.below span::after{bottom:auto;top:-6px;border:5px solid transparent;border-bottom-color:#1b2430;border-top:0}
+.lbl.side span::after{display:none}
 .legend{background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:12.5px;line-height:1.7}
 .legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 .cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
@@ -334,6 +340,23 @@ document.addEventListener("click",e=>{const b=e.target.closest(".add");if(b){tog
 $("more").onclick=()=>{shown+=60;renderList()};
 
 /* ---------- 地図 ---------- */
+/* 大学名の吹き出し：画面に入るだけ、有名・偏差値の高い順に */
+const TIER={"旧帝大":100,"一工・東京科学":98,"早慶上理":95,"筑横千・都立":86,"GMARCH":85,"関関同立":78,"金岡千広・地方難関":76,"成成明学獨國武":70,"四工大（芝浦・都市・電機・工学院）":68,"群馬・北関東の国公立":66,"日東駒専":65,"女子大（三女・共大昭実）":60,"大東亜帝国":55,"関東上流江戸桜":50};
+let LBL=[],lblLayer=null;const mctx=document.createElement("canvas").getContext("2d");
+function fame(g){let t=0;for(const r of g)for(const x of GROUPS)if(inGroup(r,x[0])&&TIER[x[0]]>t)t=TIER[x[0]];
+ const h=Math.max(0,...g.map(r=>r.hensachi_max||r.hensachi||(r.kyote_pct_max||r.kyote_pct||0)*0.75));return t*2+h+(g.some(r=>inPlan(r.id))?500:0)+(typeof P!=="undefined"&&P&&typeof isShibUniv==="function"&&g.some(isShibUniv)?300:0)}
+function placeLabels(){if(!map)return;if(!lblLayer)lblLayer=L.layerGroup().addTo(map);lblLayer.clearLayers();
+ const z=map.getZoom(),sz0=map.getSize(),boxes=[];
+ const hit=b=>b.x<0||b.y<0||b.x+b.w>sz0.x||b.y+b.h>sz0.y||boxes.some(o=>b.x<o.x+o.w+3&&o.x<b.x+b.w+3&&b.y<o.y+o.h+3&&o.y<b.y+b.h+3);
+ const cnt={};for(const it of LBL)cnt[it.univ]=(cnt[it.univ]||0)+1;
+ const done=new Set();
+ for(const it of LBL){if(z<11&&done.has(it.univ))continue;const p=map.latLngToContainerPoint(it.ll);if(p.x<-50||p.y<-50||p.x>sz0.x+50||p.y>sz0.y+50)continue;
+  let t=it.univ.replace(/[（(].*$/,"").replace(/大学$/,"大");if(z>=11&&cnt[it.univ]>1&&it.campus)t+=" "+it.campus.replace(/キャンパス$/,"");
+  mctx.font="700 "+(it.t1?13:12)+"px 'Noto Sans JP',sans-serif";const w=Math.ceil(mctx.measureText(t).width)+16,h=20,r=it.sz/2;
+  const tries=[["",p.x-w/2,p.y-r-8-h],["below",p.x-w/2,p.y+r+8],["side",p.x+r+4,p.y-h/2],["side",p.x-r-4-w,p.y-h/2]];
+  for(const [cls,x,y] of tries){const b={x,y,w,h};if(hit(b))continue;boxes.push(b);done.add(it.univ);
+   const m=L.marker(it.ll,{icon:L.divIcon({className:"lbl "+cls+(it.t1?" t1":""),html:"<span>"+esc(t)+"</span>",iconSize:[w,h],iconAnchor:[p.x-x,p.y-y]}),zIndexOffset:1000,keyboard:false});
+   m.on("click",()=>it.m.openPopup());m.addTo(lblLayer);break}}}
 function initMap(){if(map||!window.L)return;
  map=L.map("map",{preferCanvas:false}).setView([36.05,139.4],8);
  const pale=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'}).addTo(map);
@@ -344,8 +367,8 @@ function initMap(){if(map||!window.L)return;
  for(const k in HOME){const h=HOME[k];L.circleMarker([h[0],h[1]],{radius:7,color:"#1b2430",weight:3,fillColor:"#fff",fillOpacity:1}).addTo(map).bindTooltip(h[2],{permanent:true,direction:"right",className:""})}
  [50,100].forEach(r=>L.circle([HOME.takasaki[0],HOME.takasaki[1]],{radius:r*1000,color:"#0b5cad",weight:1,dashArray:"4 6",fill:false,interactive:false}).addTo(map));
  const lg=L.control({position:"bottomleft"});lg.onAdd=()=>{const d=L.DomUtil.create("div","legend");d.innerHTML=`<i style="background:${LVCOL.s}"></i>安全 <i style="background:${LVCOL.m}"></i>相応 <i style="background:${LVCOL.c}"></i>挑戦 <i style="background:${LVCOL.x}"></i>厳しい <i style="background:${LVCOL.n}"></i>成績未入力<br>★＝高崎・前橋で受験できる　点線＝高崎から50km・100km`;return d};lg.addTo(map);
- layer=L.layerGroup().addTo(map)}
-function renderMap(){if(!map)return;layer.clearLayers();
+ layer=L.layerGroup().addTo(map);map.on("zoomend moveend resize",placeLabels)}
+function renderMap(){if(!map)return;layer.clearLayers();LBL=[];
  const m=new Map();for(const r of filtered()){if(r.lat==null)continue;const k=r.univ+"|"+r.campus;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
  const order={s:0,m:1,c:2,n:3,x:4};
  for(const g of m.values()){const r=g[0];const L0=g.map(level).sort((a,b)=>order[a]-order[b])[0];const star=g.some(x=>venueOK(x,"takasaki"));const n=new Set(g.map(x=>x.faculty)).size;const sz=Math.min(34,18+n*2);
@@ -353,7 +376,9 @@ function renderMap(){if(!map)return;layer.clearLayers();
   const ic=L.divIcon({className:"",html:`<div class="pin" style="width:${sz}px;height:${sz}px;background:${LVCOL[L0]};${planned?"outline:3px solid #1b2430;":""}">${star?"★":n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
   const fac=groupBy(g);
   const html=`<h4>${esc(r.univ)}</h4><div class="muted">${esc(r.campus||"")}・高崎から約${Math.round(dist(r))}km</div>`+fac.map(f=>`<div style="margin-top:6px"><b>${esc(f[0].faculty)}</b>${f.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`).join("");
-  L.marker([r.lat,r.lng],{icon:ic,title:r.univ}).bindPopup(html,{maxWidth:360}).bindTooltip(esc(r.univ)+" "+esc(r.campus||""),{direction:"top"}).addTo(layer)}}
+  const mk=L.marker([r.lat,r.lng],{icon:ic,title:r.univ}).bindPopup(html,{maxWidth:360}).addTo(layer);
+  const fm=fame(g);LBL.push({ll:[r.lat,r.lng],univ:r.univ,campus:r.campus||"",sz,m:mk,f:fm,t1:fm>=170})}
+ LBL.sort((a,b)=>b.f-a.f);placeLabels()}
 
 /* ---------- カレンダー ---------- */
 const CAL_START=new Date(2027,0,11),CAL_END=new Date(2027,2,20);
@@ -437,7 +462,7 @@ addEventListener("hashchange",route);
 
 fetch("univ.json?v="+Date.now()).then(r=>r.json()).then(j=>{DATA=j.rows||j;$("loading").remove();
  $("dataInfo").textContent="データ："+new Set(DATA.map(r=>r.univ)).size+"大学・"+DATA.length+"通り（"+(j.updated||"")+" 更新）";
- buildFilters();loadStu();route()}).catch(e=>{$("loading").textContent="データを読み込めませんでした："+e})
+ buildFilters();loadStu();route()}).catch(e=>{console.error(e);($("loading")||document.body.appendChild(Object.assign(document.createElement("p"),{id:"loading"}))).textContent="データを読み込めませんでした："+e})
 }
 </script>
 </body>
