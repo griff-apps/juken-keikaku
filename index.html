@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>受験計画ボード</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap">
+<style>
+/* VOICE: 塾の先生が面談で使う仕事道具。落ち着いて速い。
+   IDEA: 受験票と2月の壁掛けカレンダー。
+   PICTURE: 地図・カレンダー・候補の一覧そのもの。
+   COLOUR: 白い紙、墨色、青い罫線。挑戦=赤 相応=黄 安全=緑。
+   LAYOUT: 左に条件、右に結果。スマホは上に条件、下に結果。 */
+:root{--bg:#fff;--paper:#f4f6f9;--ink:#1b2430;--sub:#5b6573;--line:#d5dbe3;--blue:#0b5cad;--blue2:#e7f0fb;
+--c:#c62828;--cbg:#fde4e4;--m:#9a6a00;--mbg:#fff1c7;--s:#2e7d32;--sbg:#e3f1e2;--x:#7b8390;--xbg:#eceef1}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans JP","Yu Gothic","Meiryo",sans-serif}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--bg);position:sticky;top:0;z-index:1000}
+header h1{font-size:20px;margin:0;font-weight:900;letter-spacing:.02em}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{padding:8px 14px;border-radius:999px;text-decoration:none;color:var(--ink);font-weight:700;border:1px solid transparent}
+nav a.on{background:var(--ink);color:#fff}
+nav a:not(.on):hover{border-color:var(--line)}
+.who{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.who select{min-width:130px}
+main{display:grid;grid-template-columns:300px minmax(0,1fr);min-height:calc(100% - 58px)}
+aside{border-right:1px solid var(--line);background:var(--paper);padding:14px;overflow:auto;max-height:calc(100vh - 58px);position:sticky;top:58px}
+aside h3{font-size:13px;color:var(--sub);margin:14px 0 6px;font-weight:700}
+aside h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13.5px;line-height:1.3}
+.chip.on{background:var(--blue);border-color:var(--blue);color:#fff}
+.chip.c.on{background:var(--c);border-color:var(--c)}.chip.m.on{background:#d9a200;border-color:#d9a200}.chip.s.on{background:var(--s);border-color:var(--s)}
+.row{display:flex;gap:8px;align-items:center}
+.row label{font-size:13px;color:var(--sub)}
+input[type=number],input[type=text],input[type=search],select{border:1px solid var(--line);border-radius:8px;padding:7px 9px;background:#fff;font-size:16px;min-height:40px}
+input[type=number]{width:84px}
+input[type=range]{width:100%}
+.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:700;min-height:40px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.sm{padding:4px 9px;min-height:30px;font-size:13px}
+.btn:focus-visible,.chip:focus-visible,nav a:focus-visible{outline:3px solid #7fb2ec;outline-offset:1px}
+section.view{display:none;padding:14px 18px 40px}
+section.view.on{display:block}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.count{font-weight:900;font-size:22px}
+.muted{color:var(--sub);font-size:13px}
+.lv{display:inline-block;font-weight:900;font-size:12.5px;border-radius:5px;padding:1px 7px;white-space:nowrap}
+.lv.c{background:var(--cbg);color:var(--c)}.lv.m{background:var(--mbg);color:var(--m)}.lv.s{background:var(--sbg);color:var(--s)}.lv.x{background:var(--xbg);color:var(--x)}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:4px;padding:0 6px;margin:1px 2px 1px 0;white-space:nowrap;background:#fff}
+.tag.loc{border-color:var(--blue);color:var(--blue);font-weight:700}
+.tag.warn{border-color:var(--c);color:var(--c)}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:12px}
+.card{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:#fff}
+.card h4{margin:0;font-size:16.5px}
+.card .fac{font-weight:700}
+.card .camp{font-size:13px;color:var(--sub)}
+.meth{border-top:1px dashed var(--line);margin-top:8px;padding-top:8px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 8px;align-items:start}
+.meth .nm{font-weight:700;font-size:14px}
+.meth .dt{font-size:13.5px}
+.meth .dt b{font-size:15px}
+.add{border:1px solid var(--blue);color:var(--blue);background:#fff;border-radius:8px;font-weight:700;padding:4px 10px;cursor:pointer;min-height:34px;white-space:nowrap}
+.add.in{background:var(--blue);color:#fff}
+.why{font-size:12.5px;color:var(--sub);margin-top:4px}
+#map{height:calc(100vh - 150px);min-height:420px;border:1px solid var(--line);border-radius:12px}
+.leaflet-popup-content{font:14px/1.5 "Noto Sans JP",sans-serif;min-width:250px;max-height:340px;overflow:auto}
+.leaflet-popup-content h4{margin:0 0 4px;font-size:15px}
+.pin{border-radius:50%;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);display:grid;place-items:center;color:#fff;font-weight:900;font-size:11px}
+.legend{background:#fff;padding:8px 10px;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.3);font-size:12.5px;line-height:1.7}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line);border-left:1px solid var(--line)}
+.cal .h{background:var(--paper);font-weight:700;text-align:center;font-size:13px;padding:4px;border-right:1px solid var(--line);border-bottom:1px solid var(--line)}
+.cal .d{min-height:104px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:4px 5px;cursor:pointer;position:relative;background:#fff}
+.cal .d.off{background:#fafbfc;color:#b0b6bf;cursor:default}
+.cal .d.sel{outline:3px solid var(--blue);outline-offset:-3px}
+.cal .d .n{font-weight:900;font-size:14px}
+.cal .d.sun .n{color:var(--c)}.cal .d.sat .n{color:var(--blue)}
+.cal .d .cand{position:absolute;top:4px;right:5px;font-size:11.5px;color:var(--sub)}
+.cal .ev{font-size:11.5px;line-height:1.3;border-radius:4px;padding:1px 4px;margin-top:2px;background:var(--blue2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal .ev.c{background:var(--cbg)}.cal .ev.m{background:var(--mbg)}.cal .ev.s{background:var(--sbg)}
+.cal .ev.dup{outline:2px solid var(--c)}
+.cal .mk{font-size:11px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cal .mk.pay{color:var(--c);font-weight:700}
+.cal .kt{background:#efe7fb}
+.calwrap{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:14px;align-items:start}
+.daylist{border:1px solid var(--line);border-radius:12px;padding:10px 12px;position:sticky;top:70px;max-height:calc(100vh - 90px);overflow:auto}
+.daylist h4{margin:0 0 6px}
+.dl-item{border-top:1px dashed var(--line);padding:6px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px}
+table.plan{width:100%;border-collapse:collapse;font-size:14px}
+table.plan th,table.plan td{border:1px solid var(--line);padding:5px 7px;vertical-align:top;text-align:left}
+table.plan th{background:var(--paper);font-size:13px;white-space:nowrap}
+table.plan td.num{text-align:right;white-space:nowrap}
+.alerts{margin:10px 0;padding:0;list-style:none}
+.alerts li{border-left:4px solid var(--c);background:var(--cbg);padding:6px 10px;margin:5px 0;border-radius:4px;font-size:14px}
+.alerts li.ok{border-color:var(--s);background:var(--sbg)}
+.alerts li.info{border-color:#d9a200;background:var(--mbg)}
+.sum{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0}
+.sum div{border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.sum b{font-size:22px;display:block}
+.empty{padding:40px 10px;text-align:center;color:var(--sub)}
+dialog{border:1px solid var(--line);border-radius:12px;max-width:520px;width:92vw}
+dialog::backdrop{background:rgba(0,0,0,.35)}
+textarea{width:100%;min-height:120px;font:13px monospace}
+.filtbtn{display:none}
+#loading{padding:30px;color:var(--sub)}
+.print-only{display:none}
+@media(max-width:900px){
+ main{grid-template-columns:minmax(0,1fr)}
+ aside{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--line);display:none}
+ aside.open{display:block}
+ .filtbtn{display:inline-block}
+ .calwrap{grid-template-columns:minmax(0,1fr)}
+ .daylist{position:static;max-height:none}
+ .cal .d{min-height:74px;padding:2px 3px}
+ .cal .ev{font-size:10.5px}
+ #map{height:70vh}
+ .cards{grid-template-columns:minmax(0,1fr)}
+ .who{margin-left:0}
+}
+@media(max-width:600px){
+ table.plan{font-size:13px}
+ .stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}
+ .stack td{display:flow-root;border:0;padding:2px 0;padding-inline-start:6.5em;text-align:start}
+ .stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--sub);font-size:12px}
+ .stack td:empty{display:none}
+}
+@media print{
+ @page{size:A4 portrait;margin:10mm}
+ header,aside,nav,.noprint,section.view:not(#v-plan){display:none!important}
+ main{display:block}
+ section#v-plan{display:block!important;padding:0}
+ body{font-size:10pt}
+ .print-only{display:block}
+ table.plan{font-size:9pt}
+ table.plan th,table.plan td{border-color:#999}
+ .cal .d{min-height:62px}
+ .cal .ev{font-size:8pt;white-space:normal}
+ .pb{break-before:page}
+}
+</style>
+</head>
+<body>
+<header>
+ <h1>受験計画ボード</h1>
+ <nav id="tabs">
+  <a href="#sagasu" data-v="sagasu">条件で探す</a>
+  <a href="#chizu" data-v="chizu">地図</a>
+  <a href="#nittei" data-v="nittei">日程</a>
+  <a href="#keikaku" data-v="keikaku">この生徒の計画</a>
+ </nav>
+ <div class="who">
+  <button class="btn sm filtbtn" id="filtToggle">条件 ▾</button>
+  <select id="stuSel" aria-label="生徒"></select>
+  <button class="btn sm" id="stuNew">＋生徒</button>
+ </div>
+</header>
+<main>
+<aside id="side">
+ <h3>生徒の力（入れると 挑戦・相応・安全 に分けます）</h3>
+ <div class="row"><label>偏差値</label><input type="number" id="hen" step="0.5" min="30" max="80" placeholder="55.0"><label>共テ%</label><input type="number" id="kyo" step="1" min="20" max="100" placeholder="70"></div>
+ <h3>学びたい分野</h3><div class="chips" id="fFields"></div>
+ <h3>大学の種類</h3><div class="chips" id="fKind"></div>
+ <h3>受け方</h3><div class="chips" id="fMeth"></div>
+ <h3>試験会場</h3><div class="chips" id="fVenue"></div>
+ <h3>キャンパスの場所</h3><div class="chips" id="fArea"></div>
+ <h3>レベル</h3><div class="chips" id="fLevel"></div>
+ <h3>大学名・学部で探す</h3><input type="search" id="q" placeholder="例：明治、看護、経済" style="width:100%">
+ <h3>並べ方</h3>
+ <select id="sort" style="width:100%"><option value="rec">おすすめ順</option><option value="date">試験日の早い順</option><option value="hen">偏差値の高い順</option><option value="near">高崎から近い順</option></select>
+ <p style="margin-top:14px"><button class="btn sm" id="clear">条件を全部消す</button></p>
+ <p class="muted" id="dataInfo"></p>
+</aside>
+<div>
+ <div id="loading">データを読み込み中…</div>
+ <section class="view" id="v-sagasu">
+  <div class="bar"><span class="count" id="cnt"></span><span class="muted" id="cntSub"></span></div>
+  <div class="cards" id="cards"></div>
+  <div class="bar"><button class="btn" id="more" hidden>もっと見る</button></div>
+ </section>
+ <section class="view" id="v-chizu">
+  <div class="bar"><span class="muted">今の条件に合う大学を地図に出しています。丸を押すと方式と試験日。色は一番受けやすいレベル。</span></div>
+  <div id="map"></div>
+ </section>
+ <section class="view" id="v-nittei">
+  <div class="bar"><span class="muted">濃い帯＝計画に入れた試験。右上の数字＝その日に受けられる今の条件の候補の数。日を押すと右に候補。<b>共</b>＝共通テスト。</span></div>
+  <div class="calwrap">
+   <div id="cal"></div>
+   <div class="daylist" id="daylist"><p class="muted">日を押すと、その日に受けられる大学が出ます。</p></div>
+  </div>
+ </section>
+ <section class="view" id="v-keikaku">
+  <div class="print-only"><h2 id="pTitle" style="margin:0 0 4px"></h2><p class="muted" id="pSub"></p></div>
+  <div class="bar noprint">
+   <input type="text" id="stuName" placeholder="生徒の呼び名（この端末にだけ保存）" style="flex:1;min-width:200px">
+   <button class="btn pri" id="print">印刷</button>
+   <button class="btn" id="exp">書き出し・読み込み</button>
+   <button class="btn" id="stuDel">この生徒を消す</button>
+  </div>
+  <div class="sum" id="sum"></div>
+  <ul class="alerts" id="alerts"></ul>
+  <div id="planTable"></div>
+  <h3 style="margin:18px 0 8px">日程（1月〜3月）</h3>
+  <div id="planCal"></div>
+  <p class="muted" style="margin-top:10px">偏差値・共テ得点率は河合塾 Kei-Net 2027年度ボーダー。試験日・会場・受験料は各大学の2027年度入試要項（「予定」は要項の確認前）。出願の前に必ず大学の要項で確かめてください。</p>
+ </section>
+</div>
+</main>
+<dialog id="dlg"><h3 style="margin-top:0">書き出し・読み込み</h3><p class="muted">別のパソコンへ移す時は、下の文字を全部コピーして、移した先で貼り付けて「読み込む」。</p><textarea id="dlgTxt"></textarea><p class="row"><button class="btn" id="dlgCopy">コピー</button><button class="btn pri" id="dlgLoad">読み込む</button><button class="btn" id="dlgClose" style="margin-left:auto">閉じる</button></p></dialog>
+<dialog id="dlgName"><h3 style="margin-top:0">新しい生徒</h3><p class="muted">呼び名はこの端末の中にだけ保存され、外には送られません。</p><input type="text" id="newName" style="width:100%" placeholder="例：たかだ"><p class="row"><button class="btn pri" id="newOk">作る</button><button class="btn" id="newCancel">やめる</button></p></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const FIELDS=["文学・言語","外国語・国際","法・政治","経済・経営・商","社会・メディア","教育・保育","心理","福祉","理学","工学","情報","建築","農・生命・環境","医","歯","薬","看護","医療技術","栄養・家政","芸術・スポーツ","学際"];
+const KINDS=["国立","公立","私立"];
+const METHS=["一般","共テ利用","共テ併用","国公立前期","国公立中期","国公立後期"];
+const VENUES=[["takasaki","高崎・前橋で受けられる"],["kita","北関東・埼玉で受けられる"]];
+const NEARV=["高崎","前橋","群馬","太田","伊勢崎","桐生"];
+const KITAV=NEARV.concat(["宇都宮","大宮","さいたま","埼玉","熊谷","水戸","つくば","小山","川越","所沢","長野","新潟","本庄","浦和","佐野","足利","古河"]);
+const AREAS=[["gunma","群馬県内"],["kita","北関東・埼玉"],["tokyo","東京"],["kanagawa","神奈川・千葉"],["far","それより遠く"]];
+const LEVELS=[["s","安全"],["m","相応"],["c","挑戦"],["x","厳しい"]];
+const LVNAME={s:"安全",m:"相応",c:"挑戦",x:"厳しい",n:"—"};
+const LVCOL={s:"#2e7d32",m:"#d9a200",c:"#c62828",x:"#8a929e",n:"#0b5cad"};
+const HOME={takasaki:[36.3227,139.0127,"高崎駅"],numata:[36.6447,139.0446,"沼田駅"]};
+const KYOTE=["2027-01-16","2027-01-17"];
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const WD="日月火水木金土";
+const md=s=>{if(!s)return"";const [y,m,d]=s.split("-").map(Number);const t=new Date(y,m-1,d);return m+"/"+d+"("+WD[t.getDay()]+")"};
+const yen=n=>n==null?"—":Number(n).toLocaleString("ja-JP")+"円";
+function km(a,b,c,d){const R=6371,r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+
+let DATA=[],shown=60,map,layer,selDay=null;
+const F={fields:new Set(),kind:new Set(),meth:new Set(),venue:new Set(),area:new Set(),level:new Set(),q:"",sort:"rec"};
+
+/* ---------- 保存（この端末だけ） ---------- */
+const KEY="jukenPlan.v1";
+let ST={cur:null,stu:{}};
+try{const s=JSON.parse(localStorage.getItem(KEY)||"null");if(s&&s.stu)ST=s}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(ST))}catch(e){}}
+function cur(){if(!ST.cur||!ST.stu[ST.cur]){const id="s"+Date.now();ST.stu[id]={name:"（名前なし）",hen:null,kyo:null,items:[]};ST.cur=id;save()}return ST.stu[ST.cur]}
+function bestVenue(r){const v=(r&&r.venues)||[];return v.find(x=>NEARV.some(k=>x.includes(k)))||v.find(x=>KITAV.some(k=>x.includes(k)))||v[0]||""}
+function inPlan(id){return cur().items.some(i=>i.id===id)}
+function togglePlan(id){const s=cur();const k=s.items.findIndex(i=>i.id===id);if(k>=0)s.items.splice(k,1);else{const r=DATA.find(x=>x.id===id);s.items.push({id,date:(r&&r.exam_dates&&r.exam_dates[0])||null,venue:bestVenue(r)})}save();renderAll()}
+
+/* ---------- レベル ---------- */
+function level(r){const s=cur();const h=s.hen,k=s.kyo;let d=null,typ;
+ const t=r.method_type||"";
+ if(t==="共テ利用"&&k!=null&&r.kyote_pct!=null){d=(k-r.kyote_pct)/1.6}
+ else if(t.startsWith("国公立")){const a=[];if(k!=null&&r.kyote_pct!=null)a.push((k-r.kyote_pct)/1.6);if(h!=null&&r.hensachi!=null)a.push(h-r.hensachi);if(a.length)d=a.reduce((x,y)=>x+y,0)/a.length}
+ else if(h!=null&&r.hensachi!=null){d=h-r.hensachi}
+ else if(k!=null&&r.kyote_pct!=null){d=(k-r.kyote_pct)/1.6}
+ if(d==null)return"n";if(d>=3)return"s";if(d>=-2)return"m";if(d>=-7)return"c";return"x"}
+function area(r){if(r.lat==null)return"far";const a=r.campus_addr||"";
+ if(/群馬/.test(a))return"gunma";if(/栃木|茨城|埼玉/.test(a))return"kita";if(/東京/.test(a))return"tokyo";if(/神奈川|千葉/.test(a))return"kanagawa";
+ const d=km(HOME.takasaki[0],HOME.takasaki[1],r.lat,r.lng);return d<60?"gunma":d<120?"kita":"far"}
+function venueOK(r,key){const v=(r.venues||[]).join(" ");const list=key==="takasaki"?NEARV:KITAV;return list.some(x=>v.includes(x))||(key==="kita"&&["gunma","kita"].includes(area(r))&&/本学|大学|キャンパス/.test(v))||(key==="takasaki"&&area(r)==="gunma"&&/本学|大学|キャンパス/.test(v))}
+function dist(r){return r.lat==null?999:km(HOME.takasaki[0],HOME.takasaki[1],r.lat,r.lng)}
+
+/* ---------- 絞り込み ---------- */
+function pass(r,skip){
+ if(F.fields.size&&!(r.field||[]).some(f=>F.fields.has(f)))return false;
+ if(F.kind.size&&!F.kind.has(r.kind))return false;
+ if(F.meth.size&&!F.meth.has(r.method_type))return false;
+ if(F.venue.size&&![...F.venue].some(v=>venueOK(r,v)))return false;
+ if(F.area.size&&!F.area.has(area(r)))return false;
+ if(F.level.size&&!F.level.has(level(r)))return false;
+ if(F.q){const t=(r.univ+r.faculty+(r.depts||[]).join("")+r.method+(r.field||[]).join("")+(r.campus||"")).toLowerCase();if(!F.q.toLowerCase().split(/\s+/).every(w=>t.includes(w)))return false}
+ return true}
+function recScore(r){const L=level(r);let s={m:30,s:22,c:18,n:10,x:0}[L];
+ if(venueOK(r,"takasaki"))s+=12;else if(venueOK(r,"kita"))s+=5;
+ s+=Math.max(0,10-dist(r)/25);
+ const taken=new Set(cur().items.map(i=>i.date));if((r.exam_dates||[]).length&&r.exam_dates.every(d=>taken.has(d)))s-=15;
+ if(r.confidence==="確認済")s+=2;return s}
+function why(r){const a=[];const L=level(r);if(L!=="n")a.push(LVNAME[L]);
+ if(venueOK(r,"takasaki"))a.push("高崎・前橋で受験できる");else if(venueOK(r,"kita"))a.push("近くの会場で受験できる");
+ const d=dist(r);if(d<40)a.push("群馬から通える");
+ const taken=new Set(cur().items.map(i=>i.date));const free=(r.exam_dates||[]).filter(x=>!taken.has(x));if(r.exam_dates&&r.exam_dates.length&&free.length&&cur().items.length)a.push("計画の空いている日に受けられる");
+ return a}
+function filtered(){return DATA.filter(r=>pass(r))}
+
+/* ---------- 条件の部品 ---------- */
+function chips(el,list,set,cls){$(el).innerHTML=list.map(x=>{const [v,t]=Array.isArray(x)?x:[x,x];return`<button class="chip ${cls?v:""} ${set.has(v)?"on":""}" data-v="${esc(v)}">${esc(t)}</button>`}).join("");
+ $(el).onclick=e=>{const b=e.target.closest(".chip");if(!b)return;const v=b.dataset.v;set.has(v)?set.delete(v):set.add(v);b.classList.toggle("on");shown=60;renderAll()}}
+function buildFilters(){chips("fFields",FIELDS,F.fields);chips("fKind",KINDS,F.kind);chips("fMeth",METHS,F.meth);chips("fVenue",VENUES,F.venue);chips("fArea",AREAS,F.area);chips("fLevel",LEVELS,F.level,true)}
+
+/* ---------- 一覧 ---------- */
+function methRow(r){const L=level(r);const ds=(r.exam_dates||[]).map(md).join("・")||(r.method_type==="共テ利用"?"個別試験なし（共テのみ）":"—");
+ const v=(r.venues||[]);const loc=v.filter(x=>KITAV.some(k=>x.includes(k)));
+ const lvTxt=[r.hensachi!=null?"偏差値 "+r.hensachi+(r.hensachi_max&&r.hensachi_max!==r.hensachi?"〜"+r.hensachi_max:""):"",r.kyote_pct!=null?"共テ "+r.kyote_pct+"%"+(r.kyote_pct_max&&r.kyote_pct_max!==r.kyote_pct?"〜"+r.kyote_pct_max+"%":""):""].filter(Boolean).join("／");
+ return`<div class="nm"><span class="lv ${L}">${LVNAME[L]}</span> ${esc(r.method)}${r.confidence!=="確認済"?` <span class="tag warn">${esc(r.confidence||"予定")}</span>`:""}</div>
+ <button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓ 計画中":"＋計画"}</button>
+ <div class="dt" style="grid-column:1/-1">試験 <b>${esc(ds)}</b>${r.date_choice?"（どれか選ぶ）":""}　${esc(lvTxt)}<br>
+ ${loc.map(x=>`<span class="tag loc">${esc(x)}会場</span>`).join("")}${v.filter(x=>!loc.includes(x)).slice(0,6).map(x=>`<span class="tag">${esc(x)}</span>`).join("")}
+ <span class="muted">出願〆 ${esc(md(r.apply_end))||"—"}・受験料 ${esc(yen(r.fee))}</span></div>`}
+function groupBy(rows){const m=new Map();for(const r of rows){const k=r.univ+"|"+r.faculty;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return[...m.values()]}
+function renderList(){const rows=filtered();const gs=groupBy(rows);
+ const key={rec:g=>-Math.max(...g.map(recScore)),date:g=>Math.min(...g.map(r=>r.exam_dates&&r.exam_dates[0]?Date.parse(r.exam_dates[0]):9e15)),hen:g=>-Math.max(...g.map(r=>r.hensachi||r.kyote_pct/1.6||0)),near:g=>dist(g[0])}[F.sort];
+ gs.sort((a,b)=>key(a)-key(b));
+ $("cnt").textContent=gs.length+"学部";$("cntSub").textContent="（受け方 "+rows.length+"通り／全 "+DATA.length+"通り）";
+ const s=cur();if(s.hen==null&&s.kyo==null)$("cntSub").textContent+="　左で偏差値か共テ%を入れると、挑戦・相応・安全に分かれます";
+ $("cards").innerHTML=gs.slice(0,shown).map(g=>{const r=g[0];const w=why(g.sort((a,b)=>recScore(b)-recScore(a))[0]);
+  return`<div class="card"><h4>${esc(r.univ)} <span class="fac">${esc(r.faculty)}</span></h4>
+  <div class="camp">${esc(r.kind)}・${esc(r.campus||"")}${r.years_campus?"（"+esc(r.years_campus)+"）":""}・高崎から約${Math.round(dist(r))}km　${(r.field||[]).map(f=>`<span class="tag">${esc(f)}</span>`).join("")}</div>
+  ${r.depts&&r.depts.length?`<div class="muted">${esc(r.depts.join("・"))}</div>`:""}
+  ${w.length?`<div class="why">おすすめの理由：${esc(w.join("／"))}</div>`:""}
+  ${g.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`}).join("")||`<div class="empty">条件に合う大学がありません。左の条件を1つ外してみてください。</div>`;
+ $("more").hidden=gs.length<=shown}
+document.addEventListener("click",e=>{const b=e.target.closest(".add");if(b){togglePlan(b.dataset.id)}});
+$("more").onclick=()=>{shown+=60;renderList()};
+
+/* ---------- 地図 ---------- */
+function initMap(){if(map||!window.L)return;
+ map=L.map("map",{preferCanvas:false}).setView([36.05,139.4],8);
+ const pale=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/pale/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'}).addTo(map);
+ const std=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png",{maxZoom:18,attribution:'<a href="https://maps.gsi.go.jp/development/ichiran.html">国土地理院</a>'});
+ const osm=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; OpenStreetMap'});
+ const photo=L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/seamlessphoto/{z}/{x}/{y}.jpg",{maxZoom:18,attribution:'国土地理院'});
+ L.control.layers({"淡い地図":pale,"くわしい地図":std,"OpenStreetMap":osm,"航空写真":photo}).addTo(map);
+ for(const k in HOME){const h=HOME[k];L.circleMarker([h[0],h[1]],{radius:7,color:"#1b2430",weight:3,fillColor:"#fff",fillOpacity:1}).addTo(map).bindTooltip(h[2],{permanent:true,direction:"right",className:""})}
+ [50,100].forEach(r=>L.circle([HOME.takasaki[0],HOME.takasaki[1]],{radius:r*1000,color:"#0b5cad",weight:1,dashArray:"4 6",fill:false,interactive:false}).addTo(map));
+ const lg=L.control({position:"bottomleft"});lg.onAdd=()=>{const d=L.DomUtil.create("div","legend");d.innerHTML=`<i style="background:${LVCOL.s}"></i>安全 <i style="background:${LVCOL.m}"></i>相応 <i style="background:${LVCOL.c}"></i>挑戦 <i style="background:${LVCOL.x}"></i>厳しい <i style="background:${LVCOL.n}"></i>成績未入力<br>★＝高崎・前橋で受験できる　点線＝高崎から50km・100km`;return d};lg.addTo(map);
+ layer=L.layerGroup().addTo(map)}
+function renderMap(){if(!map)return;layer.clearLayers();
+ const m=new Map();for(const r of filtered()){if(r.lat==null)continue;const k=r.univ+"|"+r.campus;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
+ const order={s:0,m:1,c:2,n:3,x:4};
+ for(const g of m.values()){const r=g[0];const L0=g.map(level).sort((a,b)=>order[a]-order[b])[0];const star=g.some(x=>venueOK(x,"takasaki"));const n=new Set(g.map(x=>x.faculty)).size;const sz=Math.min(34,18+n*2);
+  const planned=g.some(x=>inPlan(x.id));
+  const ic=L.divIcon({className:"",html:`<div class="pin" style="width:${sz}px;height:${sz}px;background:${LVCOL[L0]};${planned?"outline:3px solid #1b2430;":""}">${star?"★":n}</div>`,iconSize:[sz,sz],iconAnchor:[sz/2,sz/2]});
+  const fac=groupBy(g);
+  const html=`<h4>${esc(r.univ)}</h4><div class="muted">${esc(r.campus||"")}・高崎から約${Math.round(dist(r))}km</div>`+fac.map(f=>`<div style="margin-top:6px"><b>${esc(f[0].faculty)}</b>${f.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`).join("");
+  L.marker([r.lat,r.lng],{icon:ic,title:r.univ}).bindPopup(html,{maxWidth:360}).bindTooltip(esc(r.univ)+" "+esc(r.campus||""),{direction:"top"}).addTo(layer)}}
+
+/* ---------- カレンダー ---------- */
+const CAL_START=new Date(2027,0,11),CAL_END=new Date(2027,2,20);
+const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+function planRows(){return cur().items.map(i=>({i,r:DATA.find(x=>x.id===i.id)})).filter(x=>x.r)}
+function calHTML(withCand){const rows=withCand?filtered():[];const cand={};for(const r of rows)for(const d of r.exam_dates||[])cand[d]=(cand[d]||0)+1;
+ const ev={},mk={};const pr=planRows();for(const {i,r} of pr){if(i.date){(ev[i.date]=ev[i.date]||[]).push(r)}
+  if(r.apply_end)(mk[r.apply_end]=mk[r.apply_end]||[]).push(["〆",r]);if(r.result_date)(mk[r.result_date]=mk[r.result_date]||[]).push(["発表",r]);if(r.pay_deadline)(mk[r.pay_deadline]=mk[r.pay_deadline]||[]).push(["手続〆",r])}
+ let h=`<div class="cal">`+[...WD].map(w=>`<div class="h">${w}</div>`).join("");
+ const s=new Date(CAL_START);s.setDate(s.getDate()-s.getDay());
+ for(let d=new Date(s);d<=CAL_END||d.getDay()!==0;d.setDate(d.getDate()+1)){const k=iso(d);const off=d<CAL_START||d>CAL_END;
+  const e=ev[k]||[];const kt=KYOTE.includes(k);
+  h+=`<div class="d ${off?"off":""} ${d.getDay()===0?"sun":d.getDay()===6?"sat":""} ${selDay===k?"sel":""} ${kt?"kt":""}" data-d="${k}"><span class="n">${d.getDate()===1||k===iso(CAL_START)?(d.getMonth()+1)+"/":""}${d.getDate()}</span>${withCand&&cand[k]?`<span class="cand">${cand[k]}</span>`:""}
+  ${kt?`<div class="ev" style="background:#d9c8f5"><b>共</b> 共通テスト</div>`:""}
+  ${e.map(r=>`<div class="ev ${level(r)} ${e.length>1?"dup":""}" title="${esc(r.univ+" "+r.faculty+" "+r.method)}">${esc(r.univ.replace("大学",""))} ${esc(r.faculty.replace("学部",""))}</div>`).join("")}
+  ${(mk[k]||[]).slice(0,3).map(([t,r])=>`<div class="mk ${t==="手続〆"?"pay":""}">${t} ${esc(r.univ.replace("大学",""))}</div>`).join("")}</div>`}
+ return h+"</div>"}
+function renderCal(){$("cal").innerHTML=calHTML(true);$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;selDay=c.dataset.d;renderCal();renderDay()}}
+function renderDay(){if(!selDay)return;const rows=filtered().filter(r=>(r.exam_dates||[]).includes(selDay)).sort((a,b)=>recScore(b)-recScore(a));
+ $("daylist").innerHTML=`<h4>${md(selDay)} に受けられる（${rows.length}）</h4>`+(rows.map(r=>`<div class="dl-item"><div><b>${esc(r.univ)}</b> ${esc(r.faculty)}<br><span class="lv ${level(r)}">${LVNAME[level(r)]}</span> <span class="muted">${esc(r.method)}</span>${venueOK(r,"takasaki")?' <span class="tag loc">高崎・前橋</span>':""}</div><button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓":"＋"}</button></div>`).join("")||`<p class="muted">今の条件では、この日の試験はありません。</p>`)}
+
+/* ---------- 計画 ---------- */
+function renderPlan(){const s=cur();$("stuName").value=s.name==="（名前なし）"?"":s.name;
+ const pr=planRows().sort((a,b)=>(a.i.date||"9").localeCompare(b.i.date||"9"));
+ const fee=pr.reduce((t,x)=>t+(x.r.fee||0),0);const univs=new Set(pr.map(x=>x.r.univ)).size;
+ $("sum").innerHTML=`<div>受ける数<b>${pr.length}</b></div><div>大学<b>${univs}</b></div><div>受験料の合計（割引前）<b>${yen(fee)}</b></div><div>試験で出かける日<b>${new Set(pr.map(x=>x.i.date).filter(Boolean)).size}日</b></div>`;
+ const al=[];const byDate={};pr.forEach(x=>{if(x.i.date)(byDate[x.i.date]=byDate[x.i.date]||[]).push(x.r)});
+ for(const d in byDate)if(byDate[d].length>1)al.push(["",`${md(d)} に ${byDate[d].map(r=>r.univ+r.faculty).join(" と ")} が重なっています。`]);
+ const ds=Object.keys(byDate).sort();let run=1;for(let k=1;k<=ds.length;k++){const p=new Date(ds[k-1]),q=ds[k]?new Date(ds[k]):null;if(q&&(q-p)/864e5===1)run++;else{if(run>=3)al.push(["info",`${md(ds[k-run])}から${run}日続けて試験です。体力と移動を確かめてください。`]);run=1}}
+ for(const a of pr)for(const b of pr){if(a===b||!a.r.pay_deadline||!b.r.result_date)continue;if(a.r.univ===b.r.univ)continue;
+  if(a.r.pay_deadline<b.r.result_date&&level(b.r)!=="s"&&["c","m","n"].includes(level(b.r))&&(level(a.r)==="s"||level(a.r)==="m"))al.push(["info",`${a.r.univ}の入学手続〆（${md(a.r.pay_deadline)}）が、${b.r.univ}の発表（${md(b.r.result_date)}）より前です。入学金を払うか決める必要があります。`])}
+ const today=new Date();for(const x of pr){if(x.r.apply_end){const d=new Date(x.r.apply_end);const n=Math.ceil((d-today)/864e5);if(n>=0&&n<=14)al.push(["",`${x.r.univ} ${x.r.faculty}（${x.r.method}）の出願〆まであと${n}日（${md(x.r.apply_end)}）。`])}}
+ const vNear=pr.filter(x=>KITAV.some(k=>(x.i.venue||"").includes(k))).length;
+ if(pr.length&&!al.length)al.push(["ok","日の重なりはありません。"]);
+ if(pr.length)al.push(["ok",`近くの会場（高崎・前橋・大宮など）で受けるのは ${vNear} / ${pr.length} 件。`]);
+ $("alerts").innerHTML=[...new Map(al.map(a=>[a[1],a])).values()].map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join("");
+ $("planTable").innerHTML=pr.length?`<table class="plan stack"><thead><tr><th>試験日</th><th>大学・学部</th><th>受け方</th><th>レベル</th><th>会場</th><th>出願〆</th><th>発表</th><th>手続〆</th><th>受験料</th><th class="noprint"></th></tr></thead><tbody>${pr.map(({i,r})=>`<tr>
+ <td>${(r.exam_dates||[]).length>1?`<select data-date="${esc(r.id)}">${r.exam_dates.map(d=>`<option value="${d}" ${d===i.date?"selected":""}>${md(d)}</option>`).join("")}</select>`:esc(md(i.date))||"共テのみ"}</td>
+ <td><b>${esc(r.univ)}</b> ${esc(r.faculty)}<div class="muted">${esc(r.campus||"")}</div></td><td>${esc(r.method)}<div class="muted">${esc(r.subjects||"")}</div></td>
+ <td><span class="lv ${level(r)}">${LVNAME[level(r)]}</span><div class="muted">${r.hensachi!=null?"偏"+r.hensachi:""}${r.kyote_pct!=null?" 共"+r.kyote_pct+"%":""}</div></td>
+ <td>${(r.venues||[]).length>1?`<select data-venue="${esc(r.id)}">${r.venues.map(v=>`<option ${v===i.venue?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(i.venue||"")}</td>
+ <td>${esc(md(r.apply_end))}</td><td>${esc(md(r.result_date))}</td><td>${esc(md(r.pay_deadline))}</td><td class="num">${esc(yen(r.fee))}${r.fee_note?`<div class="muted">${esc(r.fee_note)}</div>`:""}</td>
+ <td class="noprint"><button class="btn sm" data-del="${esc(r.id)}">外す</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">まだ何も入っていません。「条件で探す」「地図」「日程」で「＋計画」を押すと、ここに並びます。</div>`;
+ $("planCal").innerHTML=calHTML(false);
+ $("pTitle").textContent=(s.name&&s.name!=="（名前なし）"?s.name+"さん ":"")+"受験計画（2027年度入試）";
+ $("pSub").textContent="作成 "+new Date().toLocaleDateString("ja-JP")+(s.hen!=null?"　偏差値 "+s.hen:"")+(s.kyo!=null?"　共通テスト "+s.kyo+"%":"")}
+$("planTable").addEventListener("change",e=>{const s=cur();const t=e.target;const id=t.dataset.date||t.dataset.venue;const it=s.items.find(i=>i.id===id);if(!it)return;if(t.dataset.date)it.date=t.value;else it.venue=t.value;save();renderAll()});
+$("planTable").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(b)togglePlan(b.dataset.del)});
+$("stuName").onchange=e=>{cur().name=e.target.value.trim()||"（名前なし）";save();renderStu()};
+$("print").onclick=()=>{renderPlan();window.print()};
+$("stuDel").onclick=()=>{if(!ST.cur)return;delete ST.stu[ST.cur];ST.cur=Object.keys(ST.stu)[0]||null;save();loadStu();renderAll()};
+$("exp").onclick=()=>{$("dlgTxt").value=JSON.stringify(ST);$("dlg").showModal()};
+$("dlgClose").onclick=()=>$("dlg").close();
+$("dlgCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("dlgTxt").value);$("dlgCopy").textContent="コピーしました"}catch(e){$("dlgTxt").select()}};
+$("dlgLoad").onclick=()=>{try{const o=JSON.parse($("dlgTxt").value);if(!o.stu)throw 0;ST.stu={...ST.stu,...o.stu};ST.cur=o.cur||ST.cur;save();$("dlg").close();loadStu();renderAll()}catch(e){$("dlgLoad").textContent="形が違います"}};
+
+/* ---------- 生徒 ---------- */
+function renderStu(){cur();$("stuSel").innerHTML=Object.entries(ST.stu).map(([id,s])=>`<option value="${id}" ${id===ST.cur?"selected":""}>${esc(s.name)}（${s.items.filter(i=>DATA.some(r=>r.id===i.id)).length}）</option>`).join("")}
+function loadStu(){const s=cur();$("hen").value=s.hen??"";$("kyo").value=s.kyo??"";renderStu()}
+$("stuSel").onchange=e=>{ST.cur=e.target.value;save();loadStu();renderAll()};
+$("stuNew").onclick=()=>{$("newName").value="";$("dlgName").showModal();$("newName").focus()};
+$("newCancel").onclick=()=>$("dlgName").close();
+$("newOk").onclick=()=>{const id="s"+Date.now();ST.stu[id]={name:$("newName").value.trim()||"（名前なし）",hen:null,kyo:null,items:[]};ST.cur=id;save();$("dlgName").close();loadStu();renderAll()};
+$("hen").oninput=e=>{cur().hen=e.target.value===""?null:Number(e.target.value);save();renderAll()};
+$("kyo").oninput=e=>{cur().kyo=e.target.value===""?null:Number(e.target.value);save();renderAll()};
+$("q").oninput=e=>{F.q=e.target.value.trim();shown=60;renderAll()};
+$("sort").onchange=e=>{F.sort=e.target.value;renderList()};
+$("clear").onclick=()=>{["fields","kind","meth","venue","area","level"].forEach(k=>F[k].clear());F.q="";$("q").value="";buildFilters();renderAll()};
+$("filtToggle").onclick=()=>$("side").classList.toggle("open");
+
+/* ---------- 切り替え ---------- */
+let view="sagasu";
+function route(){const h=location.hash.slice(1);view=["sagasu","chizu","nittei","keikaku"].includes(h)?h:"sagasu";
+ document.querySelectorAll("#tabs a").forEach(a=>a.classList.toggle("on",a.dataset.v===view));
+ document.querySelectorAll("section.view").forEach(s=>s.classList.toggle("on",s.id==="v-"+view));
+ if(view==="chizu"){initMap();setTimeout(()=>{map&&map.invalidateSize();renderMap()},30)}
+ renderAll()}
+function renderAll(){if(!DATA.length)return;renderStu();
+ if(view==="sagasu")renderList();if(view==="chizu")renderMap();if(view==="nittei"){renderCal();renderDay()}if(view==="keikaku")renderPlan()}
+addEventListener("hashchange",route);
+
+fetch("univ.json?v="+Date.now()).then(r=>r.json()).then(j=>{DATA=j.rows||j;$("loading").remove();
+ $("dataInfo").textContent="データ："+new Set(DATA.map(r=>r.univ)).size+"大学・"+DATA.length+"通り（"+(j.updated||"")+" 更新）";
+ buildFilters();loadStu();route()}).catch(e=>{$("loading").textContent="データを読み込めませんでした："+e})
+}
+</script>
+</body>
+</html>
