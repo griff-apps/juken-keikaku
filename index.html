@@ -141,11 +141,19 @@ textarea{width:100%;min-height:120px;font:13px monospace}
  .stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;color:var(--sub);font-size:12px}
  .stack td:empty{display:none}
 }
+.dcks{display:flex;flex-wrap:wrap;gap:4px}
+.dck{display:inline-flex;align-items:center;gap:3px;border:1px solid var(--line);border-radius:8px;padding:3px 7px;min-height:32px;cursor:pointer;white-space:nowrap;font-size:13px;background:#fff}
+.dck.on{border-color:var(--blue);background:#e8f0fb;font-weight:700}
+.dck input{margin:0;width:16px;height:16px}
+.vrow{margin-bottom:3px}.vrow select{max-width:100%}
+td.num .muted{white-space:normal;min-width:9em;text-align:left}
+.dlg-src{font-size:11px}
 @media print{
+ .dlg-src{display:none!important}.dck:not(.on){display:none!important}.dck input{display:none}.dck{border:0;padding:0;min-height:0;background:none}
  @page{size:A4 portrait;margin:10mm}
- header,aside,nav,.noprint,section.view:not(#v-plan){display:none!important}
+ header,aside,nav,.noprint,section.view:not(#v-keikaku){display:none!important}
  main{display:block}
- section#v-plan{display:block!important;padding:0}
+ section#v-keikaku{display:block!important;padding:0}
  body{font-size:10pt}
  .print-only{display:block}
  table.plan{font-size:9pt}
@@ -279,7 +287,42 @@ function cur(){if(!ST.cur||!ST.stu[ST.cur]){const id="s"+Date.now();ST.stu[id]={
 const NEAR2=["大宮","さいたま","浦和","熊谷","本庄","宇都宮","小山","佐野","足利","川越"];
 function bestVenue(r){const v=(r&&r.venues)||[];return v.find(x=>NEARV.some(k=>x.includes(k)))||v.find(x=>NEAR2.some(k=>x.includes(k)))||v.find(x=>/本学|東京/.test(x))||v[0]||""}
 function inPlan(id){return cur().items.some(i=>i.id===id)}
-function togglePlan(id){const s=cur();const k=s.items.findIndex(i=>i.id===id);if(k>=0)s.items.splice(k,1);else{const r=DATA.find(x=>x.id===id);s.items.push({id,date:(r&&r.exam_dates&&r.exam_dates[0])||null,venue:bestVenue(r)})}save();renderAll()}
+/* 日を選べる方式（date_choice）は、日ごとに選ぶ・外す（2026-12-25 竹澤さん）。保存の形は前と同じ {id,date,venue} を、同じ id で選んだ日の数だけ持つ */
+function itemsOf(id){return cur().items.filter(i=>i.id===id)}
+function hasDate(id,d){return cur().items.some(i=>i.id===id&&i.date===d)}
+function oneDay(r){return r.univ==="日本大学"&&/芸術/.test(r.faculty||"")&&/専門試験/.test((r.method||"")+(r.subjects||""))}
+function multi(r){return!!(r&&r.date_choice&&(r.exam_dates||[]).length>1&&!oneDay(r))}
+/* その日に選べる会場：会場名の「（2/3のみ）」と、備考の「地方会場（…）は1/30のみ」「学外会場は2/1・2/2のみ」に従う */
+function venuesOn(r,d){const all=(r&&r.venues)||[];if(!d)return all.slice();const y=d.slice(0,4);
+ const toD=x=>{const [m,dd]=x.split("/").map(Number);return y+"-"+String(m).padStart(2,"0")+"-"+String(dd).padStart(2,"0")};
+ let v=all.filter(x=>{const m=x.match(/[（(]((?:\d+\/\d+[・、,]?)+)のみ[）)]/);return!m||m[1].split(/[・、,]/).filter(Boolean).map(toD).includes(d)});
+ const n=(r.note||"").match(/(?:地方会場|学外会場)(?:（([^）]+)）)?は((?:\d+\/\d+[・、]?)+)のみ/);
+ if(n&&!n[2].split(/[・、]/).filter(Boolean).map(toD).includes(d)){const lst=n[1]?n[1].split(/[・、]/).filter(Boolean):null;v=v.filter(x=>lst?!lst.some(k=>x.includes(k)):/本学|キャンパス/.test(x))}
+ return v.length?v:all.slice()}
+function bestVenueOn(r,d){return bestVenue({venues:venuesOn(r,d)})}
+function togglePlan(id,d){const s=cur();const r=DATA.find(x=>x.id===id);
+ if(d&&multi(r)&&(r.exam_dates||[]).includes(d)&&inPlan(id)){toggleDate(id,d);return}
+ if(inPlan(id)){for(let k=s.items.length-1;k>=0;k--)if(s.items[k].id===id)s.items.splice(k,1)}
+ else{const dd=(d&&r&&(r.exam_dates||[]).includes(d))?d:((r&&r.exam_dates&&r.exam_dates[0])||null);s.items.push({id,date:dd,venue:multi(r)?bestVenueOn(r,dd):bestVenue(r)})}
+ save();renderAll()}
+function toggleDate(id,d){const s=cur();const r=DATA.find(x=>x.id===id);const k=s.items.findIndex(i=>i.id===id&&i.date===d);
+ if(k>=0){if(itemsOf(id).length<=1){renderAll();return}s.items.splice(k,1)}
+ else s.items.push({id,date:d,venue:bestVenueOn(r,d)})
+ save();renderAll()}
+/* 受験料：同じ方式を何日も受けた時。要項で決まりを確かめた大学だけ割引どおりに出す。ほかは「目安」 */
+const FEE_RULES=[
+ {t:r=>r.id==="teikyo-igaku-ippan",seq:[60000,50000],src:"帝京大学 入学試験要項2027 一般選抜「入学検定料」医学部：1日60,000円・2日110,000円・3日160,000円（2日目・3日目は1日50,000円）",url:"https://www.teikyo-u.ac.jp/application/files/2417/8409/4616/02_2027.pdf"},
+ {t:r=>r.univ==="帝京大学"&&/一般選抜Ⅰ期/.test(r.method||""),seq:[35000,20000],src:"帝京大学 入学試験要項2027 一般選抜「入学検定料」：一般選抜に初めて出願する場合 1日35,000円・2日55,000円・3日75,000円（すでに一般選抜に出願していれば1日20,000円）",url:"https://www.teikyo-u.ac.jp/application/files/2417/8409/4616/02_2027.pdf"},
+ {t:r=>r.univ==="東海大学"&&/^tokai-.+-ippan$/.test(r.id)&&r.id!=="tokai-igaku-ippan"&&/3教科型/.test(r.method||""),seq:[35000,5000],src:"東海大学 2027 入学試験要項（医学部医学科以外）「入学検定料」一般選抜：1日35,000円・2日間40,000円・3日間45,000円・4日間50,000円（併願グループ内）",url:"https://www.u-tokai.ac.jp/uploads/2021/02/3138531a9456e7e37c3281d7a941b022.pdf"},
+ {t:r=>r.univ==="日本大学"&&/-an1$/.test(r.id),seq:[35000,10000,5000],src:"日本大学 2027 一般選抜 入学試験要項「AN共通日程方式の複数日程併願による入学検定料割引制度」：第1期で複数日程に同時出願すると 1学科目35,000円・2学科目10,000円・3学科目以降5,000円",url:"https://exam.nihon-u.ac.jp/export/sites/default/guidance/net-nihon-u/gid/pdf/nihon_yoko_ippan_all.pdf"},
+ {t:r=>r.univ==="大東文化大学"&&/一般選抜（3教科）/.test(r.method||""),seq:[35000,0,0,10000],src:"大東文化大学 2027 一般選抜 入試要項「入学検定料」3教科：1方式35,000円、2・3方式目は無料、4方式目以降1方式10,000円（同時に出願登録した時だけ。別の日も1方式に数える）",url:"https://assets.daito.ac.jp/articles/1099/2ad74f7a-4277-4f6d-a143-4eafd5bf86ed.pdf"},
+ {t:r=>r.univ==="国士舘大学"&&/前期選抜A・B/.test(r.method||""),seq:[35000,5000,0],src:"国士舘大学 令和9年度入学者選抜要項「入学検定料」：AOⅢ期・前期・デリバリーの併願は 1受験35,000円、2受験以上40,000円（最大13受験）",url:"https://www.kokushikan.ac.jp/admission/undergraduate/guidebook/docs/guidebook_R9.pdf"}];
+function feeRule(r){return FEE_RULES.find(x=>x.t(r)&&r.fee===x.seq[0])}
+function feeOf(r,n){n=Math.max(1,n||1);if(r.fee==null)return{amt:null,ok:true,txt:""};if(n===1)return{amt:r.fee,ok:true,txt:""};
+ const R=feeRule(r);if(R){let a=0;for(let k=0;k<n;k++)a+=R.seq[Math.min(k,R.seq.length-1)];return{amt:a,ok:true,txt:n+"日分（要項の割引どおり）",src:R.src,url:R.url}}
+ return{amt:r.fee*n,ok:false,txt:n+"日分の目安（1日分×"+n+"日）。割引がある場合があります。要項で確かめてください。"}}
+function planGroups(){const m=new Map();for(const x of planRows()){if(!m.has(x.r.id))m.set(x.r.id,{r:x.r,its:[]});m.get(x.r.id).its.push(x.i)}
+ const g=[...m.values()];g.forEach(x=>x.its.sort((a,b)=>(a.date||"9").localeCompare(b.date||"9")));return g.sort((a,b)=>(a.its[0].date||"9").localeCompare(b.its[0].date||"9"))}
 
 /* ---------- レベル ---------- */
 function level(r){const s=cur();const h=s.hen,k=s.kyo;let d=null,typ;
@@ -329,7 +372,7 @@ function methRow(r){const L=level(r);const ds=(r.exam_dates||[]).map(md).join("�
  const lvTxt=[r.hensachi!=null?"偏差値 "+r.hensachi+(r.hensachi_max&&r.hensachi_max!==r.hensachi?"〜"+r.hensachi_max:""):"",r.kyote_pct!=null?"共テ "+r.kyote_pct+"%"+(r.kyote_pct_max&&r.kyote_pct_max!==r.kyote_pct?"〜"+r.kyote_pct_max+"%":""):""].filter(Boolean).join("／");
  return`<div class="nm"><span class="lv ${L}">${LVNAME[L]}</span> ${esc(r.method)}${r.confidence!=="確認済"?` <span class="tag warn">${esc(r.confidence||"予定")}</span>`:""}</div>
  <button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓ 計画中":"＋計画"}</button>
- <div class="dt" style="grid-column:1/-1">試験 <b>${esc(ds)}</b>${r.date_choice?"（どれか選ぶ）":""}　${esc(lvTxt)}<br>
+ <div class="dt" style="grid-column:1/-1">試験 <b>${esc(ds)}</b>${multi(r)?"（何日でも選べる・日は計画で選ぶ）":r.date_choice?"（どれか選ぶ）":""}　${esc(lvTxt)}<br>
  ${loc.map(x=>`<span class="tag loc">${esc(x)}会場</span>`).join("")}${v.filter(x=>!loc.includes(x)).slice(0,6).map(x=>`<span class="tag">${esc(x)}</span>`).join("")}
  <span class="muted">出願〆 ${esc(md(r.apply_end))||"—"}・受験料 ${esc(yen(r.fee))}</span></div>`}
 function groupBy(rows){const m=new Map();for(const r of rows){const k=r.univ+"|"+r.faculty;if(!m.has(k))m.set(k,[]);m.get(k).push(r)}return[...m.values()]}
@@ -345,7 +388,7 @@ function renderList(){const rows=filtered();const gs=groupBy(rows);
   ${w.length?`<div class="why">おすすめの理由：${esc(w.join("／"))}</div>`:""}
   ${g.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`}).join("")||`<div class="empty">条件に合う大学がありません。左の条件を1つ外してみてください。</div>`;
  $("more").hidden=gs.length<=shown}
-document.addEventListener("click",e=>{const b=e.target.closest(".add");if(b){togglePlan(b.dataset.id)}});
+document.addEventListener("click",e=>{const b=e.target.closest(".add");if(b){togglePlan(b.dataset.id,b.dataset.d)}});
 $("more").onclick=()=>{shown+=60;renderList()};
 
 /* ---------- 地図 ---------- */
@@ -388,7 +431,7 @@ let mapMode="all",fitNext=false;
 let placeMode="campus";
 document.getElementById("mapPlace").onclick=e=>{const b=e.target.closest(".chip");if(!b)return;placeMode=b.dataset.p;document.querySelectorAll("#mapPlace .chip").forEach(x=>x.classList.toggle("on",x===b));fitNext=true;renderMap()};
 function renderVenueMap(MR){const pts=new Map();const plan=mapMode==="plan";
- for(const r of MR){if(!(r.exam_dates||[]).length)continue;const vs=plan?[(cur().items.find(i=>i.id===r.id)||{}).venue||bestVenue(r)]:(r.venues||[]);
+ for(const r of MR){if(!(r.exam_dates||[]).length)continue;const vs=plan?[...new Set(itemsOf(r.id).map(i=>i.venue||bestVenue(r)))]:(r.venues||[]);
   for(const v of vs){const g=venueLL(r,v);if(!g)continue;const key=g[2]?"c|"+g[1].join(","):g[0];
    if(!pts.has(key))pts.set(key,{name:g[0],ll:g[1],own:g[2],rows:[]});pts.get(key).rows.push(r)}}
  for(const p of pts.values()){const us=new Map();for(const r of p.rows){if(!us.has(r.univ))us.set(r.univ,[]);us.get(r.univ).push(r)}
@@ -397,7 +440,7 @@ function renderVenueMap(MR){const pts=new Map();const plan=mapMode==="plan";
   const html=`<h4>${esc(p.name)}${p.own?"":" 会場"}</h4><div class="muted">${p.own?"大学の中で受ける試験":"ここで受けられる試験："+n+"大学・"+p.rows.length+"通り（場所は都市の中心あたり）"}</div>`+[...us.entries()].sort((a,b)=>fame(b[1])-fame(a[1])).slice(0,60).map(([u,rs])=>`<div style="margin-top:6px"><b>${esc(u)}</b>${rs.map(x=>`<div class="meth">${methRow(x)}</div>`).join("")}</div>`).join("")+(n>60?`<p class="muted">ほか${n-60}大学</p>`:"");
   const mk=L.marker(p.ll,{icon:ic,title:p.name}).bindPopup(html,{maxWidth:380}).addTo(layer);
   let t=p.own?p.name.replace(/（本学）$/,""):p.name+" "+n+"校";let ex="";
-  if(plan){t=p.own?p.name.replace(/（本学）$/,""):p.name;ex=[...us.entries()].map(([u,rs])=>(p.own?"":u.replace(/大学$/,"大")+" ")+[...new Set(rs.map(r=>(cur().items.find(i=>i.id===r.id)||{}).date).filter(Boolean))].sort().map(md).join("・")).join("／")}
+  if(plan){t=p.own?p.name.replace(/（本学）$/,""):p.name;ex=[...us.entries()].map(([u,rs])=>(p.own?"":u.replace(/大学$/,"大")+" ")+[...new Set(rs.flatMap(r=>itemsOf(r.id).map(i=>i.date)).filter(Boolean))].sort().map(md).join("・")).join("／")}
   LBL.push({ll:p.ll,univ:t,txt:t,campus:"",sz,m:mk,f:(near?100000:0)+n*10+(p.own?0:5),t1:!p.own&&n>=20,ex})}
  LBL.sort((a,b)=>b.f-a.f);
  if(fitNext&&mapMode!=="all"&&LBL.length){map.fitBounds(L.latLngBounds(LBL.map(x=>x.ll)).pad(0.2),{maxZoom:12})}else if(fitNext){map.setView([36.05,139.4],8)}fitNext=false;placeLabels()}
@@ -424,8 +467,8 @@ const CAL_START=new Date(2027,0,11),CAL_END=new Date(2027,2,20);
 const iso=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 function planRows(){return cur().items.map(i=>({i,r:DATA.find(x=>x.id===i.id)})).filter(x=>x.r)}
 function calHTML(withCand){const rows=withCand?filtered():[];const cand={};for(const r of rows)for(const d of r.exam_dates||[])cand[d]=(cand[d]||0)+1;
- const ev={},mk={};const pr=planRows();for(const {i,r} of pr){if(i.date){(ev[i.date]=ev[i.date]||[]).push(r)}
-  if(r.apply_end)(mk[r.apply_end]=mk[r.apply_end]||[]).push(["〆",r]);if(r.result_date)(mk[r.result_date]=mk[r.result_date]||[]).push(["発表",r]);if(r.pay_deadline)(mk[r.pay_deadline]=mk[r.pay_deadline]||[]).push(["手続〆",r])}
+ const ev={},mk={};const pr=planRows();const seen=new Set();for(const {i,r} of pr){if(i.date){(ev[i.date]=ev[i.date]||[]).push(r)}
+  if(seen.has(r.id))continue;seen.add(r.id);if(r.apply_end)(mk[r.apply_end]=mk[r.apply_end]||[]).push(["〆",r]);if(r.result_date)(mk[r.result_date]=mk[r.result_date]||[]).push(["発表",r]);if(r.pay_deadline)(mk[r.pay_deadline]=mk[r.pay_deadline]||[]).push(["手続〆",r])}
  let h=`<div class="cal">`+[...WD].map(w=>`<div class="h">${w}</div>`).join("");
  const s=new Date(CAL_START);s.setDate(s.getDate()-s.getDay());
  for(let d=new Date(s);d<=CAL_END||d.getDay()!==0;d.setDate(d.getDate()+1)){const k=iso(d);const off=d<CAL_START||d>CAL_END;
@@ -436,7 +479,7 @@ function calHTML(withCand){const rows=withCand?filtered():[];const cand={};for(c
   ${(mk[k]||[]).slice(0,3).map(([t,r])=>`<div class="mk ${t==="手続〆"?"pay":""}">${t} ${esc(r.univ.replace("大学",""))}</div>`).join("")}${(mk[k]||[]).length>3?`<div class="mk">ほか${(mk[k]||[]).length-3}件</div>`:""}</div></div>`}
  return h+"</div>"}
 /* その日の予定を四角で出す */
-function dayPlan(k){const pr=planRows();const ex=pr.filter(x=>x.i.date===k),ap=pr.filter(x=>x.r.apply_end===k),rs=pr.filter(x=>x.r.result_date===k),py=pr.filter(x=>x.r.pay_deadline===k);
+function dayPlan(k){const pr=planRows();const u1=[...new Map(pr.map(x=>[x.r.id,x])).values()];const ex=pr.filter(x=>x.i.date===k),ap=u1.filter(x=>x.r.apply_end===k),rs=u1.filter(x=>x.r.result_date===k),py=u1.filter(x=>x.r.pay_deadline===k);
  const it=(x,extra)=>`<div class="it"><b>${esc(x.r.univ)}</b> ${esc(x.r.faculty)}<br><span class="muted">${esc(x.r.method)}</span>${extra||""}</div>`;
  let h=`<h4>${md(k)} の予定</h4>`;if(KYOTE.includes(k))h+=`<div class="it"><b>共通テスト</b></div>`;
  if(ex.length)h+=`<div class="sec">試験（${ex.length}）${ex.length>1?' <span style="color:var(--c)">同じ日に重なっています</span>':""}</div>`+ex.map(x=>it(x,`<br>会場：${esc(x.i.venue||"")}　<span class="lv ${level(x.r)}">${LVNAME[level(x.r)]}</span>`)).join("");
@@ -456,34 +499,37 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")closePop()});
 addEventListener("scroll",e=>{if(popEl&&!popEl.contains(e.target))closePop()},true);
 function renderCal(){const st=$("cal").scrollTop;$("cal").innerHTML=calHTML(true);$("cal").scrollTop=st;if(!renderCal.done&&$("cal").scrollHeight>$("cal").clientHeight+10){const f=$("cal").querySelector('[data-d="2027-01-31"]');if(f)$("cal").scrollTop=f.offsetTop-30;renderCal.done=1}$("cal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(!c)return;if(e.target.closest(".evs")&&e.target.closest(".evs").children.length){e.stopPropagation();showPop(c);return}selDay=c.dataset.d;renderCal();renderDay();if(innerWidth<=900)$("daylist").scrollIntoView({behavior:"smooth",block:"nearest"})}}
 function renderDay(){if(!selDay)return;const rows=filtered().filter(r=>(r.exam_dates||[]).includes(selDay)).sort((a,b)=>recScore(b)-recScore(a));
- $("daylist").innerHTML=`<h4>${md(selDay)} に受けられる（${rows.length}）</h4>`+(rows.map(r=>`<div class="dl-item"><div><b>${esc(r.univ)}</b> ${esc(r.faculty)}<br><span class="lv ${level(r)}">${LVNAME[level(r)]}</span> <span class="muted">${esc(r.method)}</span>${venueOK(r,"takasaki")?' <span class="tag loc">高崎・前橋</span>':""}</div><button class="add ${inPlan(r.id)?"in":""}" data-id="${esc(r.id)}">${inPlan(r.id)?"✓":"＋"}</button></div>`).join("")||`<p class="muted">今の条件では、この日の試験はありません。</p>`)}
+ $("daylist").innerHTML=`<h4>${md(selDay)} に受けられる（${rows.length}）</h4>`+(rows.map(r=>`<div class="dl-item"><div><b>${esc(r.univ)}</b> ${esc(r.faculty)}<br><span class="lv ${level(r)}">${LVNAME[level(r)]}</span> <span class="muted">${esc(r.method)}</span>${venueOK(r,"takasaki")?' <span class="tag loc">高崎・前橋</span>':""}</div>${(()=>{const on=multi(r)?hasDate(r.id,selDay):inPlan(r.id);return`<button class="add ${on?"in":""}" data-id="${esc(r.id)}" data-d="${esc(selDay)}">${on?"✓":"＋"}</button>`})()}</div>`).join("")||`<p class="muted">今の条件では、この日の試験はありません。</p>`)}
 
 /* ---------- 計画 ---------- */
 function renderPlan(){const s=cur();$("stuName").value=s.name==="（名前なし）"?"":s.name;
  const pr=planRows().sort((a,b)=>(a.i.date||"9").localeCompare(b.i.date||"9"));
- const fee=pr.reduce((t,x)=>t+(x.r.fee||0),0);const univs=new Set(pr.map(x=>x.r.univ)).size;
- $("sum").innerHTML=`<div>受ける数<b>${pr.length}</b></div><div>大学<b>${univs}</b></div><div>受験料の合計（割引前）<b>${yen(fee)}</b></div><div>試験で出かける日<b>${new Set(pr.map(x=>x.i.date).filter(Boolean)).size}日</b></div>`;
+ const G=planGroups();const FS=G.map(g=>feeOf(g.r,g.its.length));const fee=FS.reduce((t,f)=>t+(f.amt||0),0);const est=FS.some(f=>!f.ok);const univs=new Set(pr.map(x=>x.r.univ)).size;
+ $("sum").innerHTML=`<div>受ける数<b>${G.length}</b>${pr.length!==G.length?`<small>試験 ${pr.length}回</small>`:""}</div><div>大学<b>${univs}</b></div><div>受験料の合計${est?"（目安を含む）":""}<b>${yen(fee)}</b><small>ほかの学部・方式との併願割引は入れていません</small></div><div>試験で出かける日<b>${new Set(pr.map(x=>x.i.date).filter(Boolean)).size}日</b></div>`;
  const al=[];const byDate={};pr.forEach(x=>{if(x.i.date)(byDate[x.i.date]=byDate[x.i.date]||[]).push(x.r)});
  for(const d in byDate)if(byDate[d].length>1)al.push(["",`${md(d)} に ${byDate[d].map(r=>r.univ+r.faculty).join(" と ")} が重なっています。`]);
  const ds=Object.keys(byDate).sort();let run=1;for(let k=1;k<=ds.length;k++){const p=new Date(ds[k-1]),q=ds[k]?new Date(ds[k]):null;if(q&&(q-p)/864e5===1)run++;else{if(run>=3)al.push(["info",`${md(ds[k-run])}から${run}日続けて試験です。体力と移動を確かめてください。`]);run=1}}
  for(const a of pr)for(const b of pr){if(a===b||!a.r.pay_deadline||!b.r.result_date)continue;if(a.r.univ===b.r.univ)continue;
   if(a.r.pay_deadline<b.r.result_date&&level(b.r)!=="s"&&["c","m","n"].includes(level(b.r))&&(level(a.r)==="s"||level(a.r)==="m"))al.push(["info",`${a.r.univ}の入学手続〆（${md(a.r.pay_deadline)}）が、${b.r.univ}の発表（${md(b.r.result_date)}）より前です。入学金を払うか決める必要があります。`])}
  const today=new Date();for(const x of pr){if(x.r.apply_end){const d=new Date(x.r.apply_end);const n=Math.ceil((d-today)/864e5);if(n>=0&&n<=14)al.push(["",`${x.r.univ} ${x.r.faculty}（${x.r.method}）の出願〆まであと${n}日（${md(x.r.apply_end)}）。`])}}
+ for(const g of G)if(g.r.id==="tokai-igaku-kyote"&&g.its.length>1)al.push(["",`東海大学 医学部医学科（共テ利用）の2次は、2日とも受けられるか分かっていません。要項で確かめてください。`]);
  const vNear=pr.filter(x=>KITAV.some(k=>(x.i.venue||"").includes(k))).length;
  if(pr.length&&!al.length)al.push(["ok","日の重なりはありません。"]);
  if(pr.length)al.push(["ok",`近くの会場（高崎・前橋・大宮など）で受けるのは ${vNear} / ${pr.length} 件。`]);
  $("alerts").innerHTML=[...new Map(al.map(a=>[a[1],a])).values()].map(([c,t])=>`<li class="${c}">${esc(t)}</li>`).join("");
- $("planTable").innerHTML=pr.length?`<table class="plan stack"><thead><tr><th>試験日</th><th>大学・学部</th><th>受け方</th><th>レベル</th><th>会場</th><th>出願〆</th><th>発表</th><th>手続〆</th><th>受験料</th><th class="noprint"></th></tr></thead><tbody>${pr.map(({i,r})=>`<tr>
- <td>${(r.exam_dates||[]).length>1?`<select data-date="${esc(r.id)}">${r.exam_dates.map(d=>`<option value="${d}" ${d===i.date?"selected":""}>${md(d)}</option>`).join("")}</select>`:esc(md(i.date))||"共テのみ"}</td>
+ $("planTable").innerHTML=pr.length?`<table class="plan stack"><thead><tr><th>試験日</th><th>大学・学部</th><th>受け方</th><th>レベル</th><th>会場</th><th>出願〆</th><th>発表</th><th>手続〆</th><th>受験料</th><th class="noprint"></th></tr></thead><tbody>${G.map(({r,its},gi)=>{const i=its[0];const M=multi(r);const f=FS[gi];return`<tr>
+ <td data-l="試験日">${M?`<div class="dcks">${[...new Set([...(r.exam_dates||[]),...its.map(x=>x.date).filter(Boolean)])].sort().map(d=>{const on=its.some(x=>x.date===d);return`<label class="dck ${on?"on":""}"><input type="checkbox" data-dck="${esc(r.id)}" value="${esc(d)}" ${on?"checked":""}>${esc(md(d))}</label>`}).join("")}</div><div class="muted noprint" data-dckmsg>何日でも選べます（${its.length}日選択中）</div>`:(r.exam_dates||[]).length>1?`<select data-date="${esc(r.id)}">${r.exam_dates.map(d=>`<option value="${d}" ${d===i.date?"selected":""}>${md(d)}</option>`).join("")}</select>`:esc(md(i.date))||"共テのみ"}</td>
  <td><b>${esc(r.univ)}</b> ${esc(r.faculty)}<div class="muted">${esc(r.campus||"")}</div></td><td>${esc(r.method)}<div class="muted">${esc(r.subjects||"")}</div></td>
  <td><span class="lv ${level(r)}">${LVNAME[level(r)]}</span><div class="muted">${r.hensachi!=null?"偏"+r.hensachi:""}${r.kyote_pct!=null?" 共"+r.kyote_pct+"%":""}</div></td>
- <td>${(r.venues||[]).length>1?`<select data-venue="${esc(r.id)}">${r.venues.map(v=>`<option ${v===i.venue?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(i.venue||"")}</td>
- <td>${esc(md(r.apply_end))}</td><td>${esc(md(r.result_date))}</td><td>${esc(md(r.pay_deadline))}</td><td class="num">${esc(yen(r.fee))}${r.fee_note?`<div class="muted">${esc(r.fee_note)}</div>`:""}</td>
- <td class="noprint"><button class="btn sm" data-del="${esc(r.id)}">外す</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">まだ何も入っていません。「条件で探す」「地図」「日程」で「＋計画」を押すと、ここに並びます。</div>`;
+ <td data-l="会場">${M?its.map(x=>{const vs=venuesOn(r,x.date);const o=vs.includes(x.venue)||!x.venue?vs:[x.venue,...vs];return`<div class="vrow"><span class="muted">${esc(md(x.date))}</span> ${o.length>1?`<select data-venue="${esc(r.id)}" data-vd="${esc(x.date||"")}">${o.map(v=>`<option ${v===x.venue?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(x.venue||o[0]||"")}</div>`}).join(""):(r.venues||[]).length>1?`<select data-venue="${esc(r.id)}">${r.venues.map(v=>`<option ${v===i.venue?"selected":""}>${esc(v)}</option>`).join("")}</select>`:esc(i.venue||"")}</td>
+ <td>${esc(md(r.apply_end))}</td><td>${esc(md(r.result_date))}</td><td>${esc(md(r.pay_deadline))}</td><td class="num" data-l="受験料">${esc(yen(f.amt))}${f.txt?`<div class="muted"${f.ok?"":' style="color:var(--c)"'}>${esc(f.txt)}</div>`:""}${f.src?`<div class="muted dlg-src">出典：<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.src)}</a></div>`:""}${r.fee_note?`<div class="muted">${esc(r.fee_note)}</div>`:""}</td>
+ <td class="noprint"><button class="btn sm" data-del="${esc(r.id)}">外す</button></td></tr>`}).join("")}</tbody></table>`:`<div class="empty">まだ何も入っていません。「条件で探す」「地図」「日程」で「＋計画」を押すと、ここに並びます。</div>`;
  $("planCal").innerHTML=calHTML(false);$("planCal").onclick=e=>{const c=e.target.closest(".d:not(.off)");if(c){e.stopPropagation();showPop(c)}};
  $("pTitle").textContent=(s.name&&s.name!=="（名前なし）"?s.name+"さん ":"")+"受験計画（2027年度入試）";
  $("pSub").textContent="作成 "+new Date().toLocaleDateString("ja-JP")+(s.hen!=null?"　偏差値 "+s.hen:"")+(s.kyo!=null?"　共通テスト "+s.kyo+"%":"")}
-$("planTable").addEventListener("change",e=>{const s=cur();const t=e.target;const id=t.dataset.date||t.dataset.venue;const it=s.items.find(i=>i.id===id);if(!it)return;if(t.dataset.date)it.date=t.value;else it.venue=t.value;save();renderAll()});
+$("planTable").addEventListener("change",e=>{const s=cur();const t=e.target;
+ if(t.dataset.dck){const id=t.dataset.dck;if(!t.checked&&itemsOf(id).length<=1){t.checked=true;const m=t.closest("td").querySelector("[data-dckmsg]");if(m)m.textContent="1日は残してください。やめる時は右の「外す」";return}toggleDate(id,t.value);return}
+ const id=t.dataset.date||t.dataset.venue;const it=t.dataset.vd!==undefined?s.items.find(i=>i.id===id&&(i.date||"")===t.dataset.vd):s.items.find(i=>i.id===id);if(!it)return;if(t.dataset.date)it.date=t.value;else it.venue=t.value;save();renderAll()});
 $("planTable").addEventListener("click",e=>{const b=e.target.closest("[data-del]");if(b)togglePlan(b.dataset.del)});
 $("stuName").onchange=e=>{cur().name=e.target.value.trim()||"（名前なし）";save();renderStu()};
 $("print").onclick=()=>{renderPlan();window.print()};
@@ -494,7 +540,7 @@ $("dlgCopy").onclick=async()=>{try{await navigator.clipboard.writeText($("dlgTxt
 $("dlgLoad").onclick=()=>{try{const o=JSON.parse($("dlgTxt").value);if(!o.stu)throw 0;ST.stu={...ST.stu,...o.stu};ST.cur=o.cur||ST.cur;save();$("dlg").close();loadStu();renderAll()}catch(e){$("dlgLoad").textContent="形が違います"}};
 
 /* ---------- 生徒 ---------- */
-function renderStu(){cur();$("stuSel").innerHTML=Object.entries(ST.stu).map(([id,s])=>`<option value="${id}" ${id===ST.cur?"selected":""}>${esc(s.name)}（${s.items.filter(i=>DATA.some(r=>r.id===i.id)).length}）</option>`).join("")}
+function renderStu(){cur();$("stuSel").innerHTML=Object.entries(ST.stu).map(([id,s])=>`<option value="${id}" ${id===ST.cur?"selected":""}>${esc(s.name)}（${new Set(s.items.filter(i=>DATA.some(r=>r.id===i.id)).map(i=>i.id)).size}）</option>`).join("")}
 function loadStu(){const s=cur();$("hen").value=s.hen??"";$("kyo").value=s.kyo??"";renderStu()}
 $("stuSel").onchange=e=>{ST.cur=e.target.value;save();loadStu();renderAll()};
 $("stuNew").onclick=()=>{$("newName").value="";$("dlgName").showModal();$("newName").focus()};
